@@ -1845,7 +1845,7 @@ let walk=function(n){document.querySelector('.spot')?.classList.remove('spot');i
 ;(()=>{const add=(m,t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{const d=m.closest('details');if(d)d.open=false;f()};m.append(b)};
  add($('exp').closest('.menu'),'Export Read-Only Copy',readOnly);const set=$('first').closest('.menu');add(set,'Equipment Inventory',inventory);add(set,'Show Walkthrough Again',()=>walk(0));
  const l=document.createElement('label');l.innerHTML='Color<select id="pcol"><option value="#000">Black</option><option value="#1e3a8a">Navy</option><option value="#7f1d1d">Burgundy</option><option value="#14532d">Forest</option></select>';$('pc').before(l);$('pcol').onchange=e=>document.documentElement.style.setProperty('--print',e.target.value)})();
-if(window.NEWUSER){let done;try{done=localStorage.getItem('toured')}catch(e){}if(!done){if(home.open)home.addEventListener('close',()=>walk(0),{once:true});else walk(0)}}
+{let done;try{done=localStorage.getItem('toured')}catch(e){}if(!done){if(home.open)home.addEventListener('close',()=>walk(0),{once:true});else walk(0)}}
 </script>
 <style>
 @media screen{.dark svg path[stroke="#e6e6e6"]{stroke:#3b4252}}
@@ -2173,6 +2173,7 @@ body.present :is(#ver,#upd){display:none!important}
 const RELEASES=[
  {v:'1.0.0',date:'December 28, 2026',groups:{"Building the stage": ["Templates for full, chamber and string orchestra, wind ensemble, brass band, jazz band and combo, choir, rock and guitar groups, small chamber groups and more", "Start from a typed instrument list", "Chairs, stools, stands, rails, sections and risers", "Instruments including mallets, drums, keyboards and harp", "Draw your own shapes", "Text labels and note pins", "Microphones, power outlets, cables and stand lights", "Adjustable stage size, rail spacing and rail curve"], "Arranging": ["Drag one or many, including out of a section", "Evenly space chairs", "Duplicate chairs and whole sections", "Fit chairs on stage", "Ruler", "Undo, redo and lock (Shift+L)", "Select several rails by box drag or Shift+click", "Evenly space a whole section", "Right-click menu, floating toolbar and search"], "Checking": ["Slide and bow spacing warnings", "Sightlines from the conductor", "Player and stand counts", "Missing-equipment badge", "Equipment inventory", "Stage crew checklist"], "Saving and sharing": ["Layouts with folders, autosave and version history with a chosen interval", "Compare a saved layout with the current one", "Your own templates and saved stages", "Import and export files", "Share by link or QR code", "Back up and restore everything, with reminders", "Report a bug", "Export a picture", "Print in color or monochrome, with logo and concert date", "Seat cards in score order"], "Concerts and display": ["Several pieces per concert with smooth changes", "Instrument, name or both labels", "Conductor and player views", "Presentation mode", "Autohiding section and rail handles", "Instrument highlighting and color legend", "Pinned instruments", "Copy a section to another layout", "Stage crew mode"], "App": ["Light and dark themes with accent colors", "Keyboard shortcuts you can change", "Walkthrough for new users", "Update banner, update history and version number", "Online update check"]}}
 ];
+Object.assign(RELEASES[0],{v:'0.9.0-alpha',date:'December 29, 2026',added:['Flags with notes on stage instruments','Drum set builder and more cymbals','Percussion groups share stands','Larger shape studio with a chair scale check','Fuller orchestra string sections and level rail ends'],fixed:['Flag button','Evenly space','String players share stands in templates']});
 (()=>{
 const V=RELEASES[0].v,list=(t,a)=>a?.length?`<h4>${t}</h4><ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'',body=r=>`<div class="rel">${Object.entries(r.groups||{}).map(([t,a])=>list(t,a)).join('')}${list('New features and changes',r.added)}${list('Bug fixes',r.fixed)}</div>`,head=r=>`Version ${r.v}, ${r.date}`;
 // update history: newest always open, older ones fold
@@ -2191,7 +2192,7 @@ if(seen!==V&&!(window.NEWUSER&&!seen))banner(`There’s been an update. You’re
 // online updates
 if(location.protocol.startsWith('http')){
  navigator.serviceWorker?.register('sw.js').catch(()=>{});
- const num=v=>v.split('.').reduce((a,n)=>a*1000+ +n,0);
+ const num=v=>v.split('.').reduce((a,n)=>a*1000+parseInt(n),0);
  const check_=()=>fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(num(j.version)>num(V))banner(`Version ${esc(j.version)} is ready.`,'Update now',()=>{try{if(items.length){const s=store();s.Autosave=JSON.parse(JSON.stringify(state()));put('layouts',s)}}catch(e){}location.reload()})}).catch(()=>{});
  check_();addEventListener('online',check_);setInterval(check_,18e5)}
 // seat cards print from the main page, not a hidden frame
@@ -2347,6 +2348,7 @@ const code=()=>localStorage.getItem('party')||'';
 const apply=([m,ks,v])=>ks.forEach(k=>{if(v)E()[m][k]=v;else delete E()[m][k]});
 const post=op=>{if(!code())return;fetch('https://ntfy.sh/stagedirector-'+code(),{method:'POST',body:JSON.stringify(op)}).catch(()=>toast('Party mode is offline. That change stayed on this device.'))};
 function change(m,ks,v,keep){if(!ks.length)return;if(!keep){back.push(ks.map(k=>[m,[k],E()[m][k]||0]));if(back.length>40)back.shift()}apply([m,ks,v]);for(let n=0;n<ks.length;n+=150)post([m,ks.slice(n,n+150),v]);save();render()}
+window.crewChange=change;
 const toggle=ks=>!window.xing&&(ks=ks.filter(k=>!E().gone?.[k.replace('s','')])).length&&change('done',ks,ks.every(k=>list()[k])?0:1);
 const undoCheck=()=>{const u=back.pop();if(!u)return toast('Nothing to undo');u.forEach(o=>{apply(o);post(o)});save();render()};
 function join(c){es?.close();es=null;c=(c||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(!c){localStorage.removeItem('party');return render()}localStorage.setItem('party',c);
@@ -2370,7 +2372,7 @@ function marks(){const d=list(),tickAt=(x,y)=>`<path d="M${x-6} ${y}l4 5 8-10" f
  for(const i of todo()){const g=svg.querySelector(`[data-id="${i.id}"]`);if(!g)continue;const a=-(((i.rail<0?0:i.auto||0)+i.rot)+flip),st=hasStand(i)?g.querySelector('rect[style*="#777"]'):null;
   if(d[i.id])[...g.children].forEach(c=>{if(c!==st)c.style.opacity=.28});if(st&&d['s'+i.id])st.style.opacity=.15;
   let h='';if(d[i.id])h+=`<g transform="rotate(${a})">${tickAt(0,0)}</g>`;if(st&&d['s'+i.id])h+=`<g transform="translate(0 19) rotate(${a}) scale(.6)">${tickAt(0,0)}</g>`;
-  if(E().flag[i.id])h+=`<text x="12" y="-10" style="font-size:16px;fill:#dc2626">⚑<title>${esc(E().flag[i.id])}</title></text>`;g.insertAdjacentHTML('beforeend',h)}
+  if(0)h+=`<text x="12" y="-10" style="font-size:16px;fill:#dc2626">⚑<title>${esc(E().flag[i.id])}</title></text>`;g.insertAdjacentHTML('beforeend',h)}
  secs().forEach((q,n)=>{const k=todo().filter(i=>i.sec===q.id).flatMap(keys);if(k.length&&k.every(x=>d[x]))svg.querySelector(`path[data-sec="${n}"]`)?.setAttribute('fill','#16a34a22')})}
 function changeover(){const l=ex.pieces;if(!l||l.length<2)return '<p>Add a second piece to see what moves between them.</p>';
  let h='';for(let n=1;n<l.length;n++){const at=k=>k===ex.pi?items:l[k].d.items,a=at(n-1),b=at(n),nm=i=>esc(i.type==='chair'?(FULL[i.inst]||'Chair')+' chair':T[i.type]),
@@ -2603,5 +2605,137 @@ ACTS.xout=['Cross out a player (stage crew)','X','__xout',0];
 addEventListener('keydown',e=>{if(!window.crewOn||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||document.querySelector('dialog[open]'))return;
  const own=(prefs.keys.xout||[]).includes(combo(e)),x=e.key.toLowerCase()==='x'&&!e.ctrlKey&&!e.metaKey&&!e.altKey;if(own||x){e.preventDefault();e.stopImmediatePropagation();$('xm').click()}},true);
 $('xm').title='Shortcut: X';
+</script>
+<style>
+body.dark #modes button{color:#fff!important}
+#stagebar{position:fixed;z-index:4;display:flex;gap:6px;align-items:center;font-size:12px}#stagebar button{padding:4px 10px;border-radius:999px}#stagebar button.on{background:var(--accent)!important;color:#fff!important}#stagebar input{width:52px;border-radius:8px;padding:3px}
+body.present #stagebar,body.present #mini{display:none}
+#mini{position:fixed;z-index:40;left:50%;bottom:110px;transform:translateX(-50%);width:300px;padding:14px;border-radius:14px;background:#fff;color:#111;box-shadow:0 8px 30px #0004;border:2px solid var(--accent)}body.dark #mini{background:#252b38;color:#fff}body.present #mini.show{display:block}.spot{outline:3px solid var(--accent)!important;outline-offset:2px}
+</style>
+<script>
+// no warning rings on the instrument tiles
+const drawR=draw;draw=i=>{const s=drawR(i);return i.id===-1?s.replace(/<circle r="19" fill="#f003" stroke="#d00"\/>/g,''):s};
+// stage view, and a separate edit switch so the size is not changed by accident
+let editStage=false,sdrag=null;
+const bar_=document.createElement('div');bar_.id='stagebar';bar_.innerHTML='<button id="sv_" title="Show the stage (Shift+G)">Stage view</button><button id="se_" title="Unlock stage size and shape (Shift+L)">Edit stage</button><span id="sdim"><input id="dw" type="number" min="10"> × <input id="dd" type="number" min="10"> ft</span>';document.body.append(bar_);
+const viewT=()=>{ex.show=!ex.show;if(!ex.show)editStage=false;bar();render()},editT=()=>{editStage=!editStage;if(editStage)ex.show=true;bar();render()};
+$('sv_').onclick=viewT;$('se_').onclick=editT;$('dw').onchange=$('dd').onchange=()=>{if(!editStage)return;ex.w=+$('dw').value||60;ex.d=+$('dd').value||40;ex.st=null;ex.show=true;bar();render()};
+const renderR=render;render=()=>{renderR();if(!editStage)svg.querySelectorAll('[data-corner],[data-bend]').forEach(n=>n.remove());
+ const r=svg.parentElement.getBoundingClientRect();bar_.style.left=r.left+10+'px';bar_.style.top=r.top+10+'px';$('sv_').classList.toggle('on',!!ex.show);$('se_').classList.toggle('on',editStage);$('sdim').hidden=!ex.show;
+ for(const [id,v] of [['dw',ex.w],['dd',ex.d]]){if(document.activeElement!==$(id))$(id).value=v;$(id).disabled=!editStage}for(const id of ['sW','sD'])if($(id))$(id).disabled=!editStage};
+// in stage crew the players stay locked, but the stage handles still work
+addEventListener('pointerdown',e=>{const d=e.target.dataset||{};if(!window.crewOn||!editStage||e.button!==0||(d.corner===undefined&&d.bend===undefined))return;e.stopImmediatePropagation();e.preventDefault();sdrag=d.corner!==undefined?['c',+d.corner,point(e)]:['b',+d.bend,point(e)]},true);
+addEventListener('pointermove',e=>{if(!sdrag)return;e.stopImmediatePropagation();const s=st(),[k,n,was]=sdrag,p=point(e),L=s.p.length;if(k==='c'){s.p[n]=[p.x,p.y];for(const q of [n,(n+L-1)%L])s.b[q]=[s.b[q][0]+(p.x-was.x)/2,s.b[q][1]+(p.y-was.y)/2]}else s.b[n]=[p.x,p.y];sdrag[2]=p;render()},true);
+addEventListener('pointerup',e=>{if(sdrag){sdrag=null;e.stopImmediatePropagation()}},true);
+// ruler ends snap to the middle of a chair, instrument or the podium
+const snapAt=e=>{const p=point(e);const hit=[...items,{x:CX,y:CY}].map(i=>[Math.hypot(i.x-p.x,i.y-p.y),i]).sort((a,b)=>a[0]-b[0])[0];if(hit&&hit[0]<13){const i=hit[1],m=svg.getScreenCTM(),q=flip?{x:1200-i.x,y:760-i.y}:i,c=new DOMPoint(q.x,q.y).matrixTransform(m);return {clientX:c.x,clientY:c.y}}return e};
+const downR=svg.onpointerdown,moveR=svg.onpointermove;
+const snapped=(e,f)=>{if(tool!=='ruler')return f(e);const s=snapAt(e);f(s===e?e:{clientX:s.clientX,clientY:s.clientY,button:e.button,buttons:e.buttons,pointerId:e.pointerId,target:e.target,shiftKey:e.shiftKey,preventDefault(){},stopPropagation(){}})};
+svg.onpointerdown=e=>snapped(e,downR);svg.onpointermove=e=>snapped(e,moveR);
+// trackpad: two fingers move the view, pinch zooms smoothly
+const wheelR=svg.onwheel,isMac=/Mac/.test(navigator.platform);let padAt=0;
+const speed=()=>+(prefs.tpad||1);
+svg.onwheel=e=>{const mouse=!e.ctrlKey&&!e.deltaX&&(e.deltaMode||(Math.abs(e.deltaY)>=100&&e.wheelDeltaY%120===0))&&Date.now()-padAt>500;
+ if(prefs.scroll==='mouse'||(!isMac&&prefs.scroll!=='pad')||(mouse&&prefs.scroll!=='pad'))return wheelR(e);e.preventDefault();padAt=Date.now();
+ if(e.ctrlKey||e.metaKey)return zoomAt(Math.exp(-Math.max(-20,Math.min(20,e.deltaY))*.012*speed()),e.clientX,e.clientY);const k=svg.getScreenCTM().a;zm.x+=e.deltaX*speed()/k;zm.y+=e.deltaY*speed()/k;view()};
+let gs=1;svg.addEventListener('gesturestart',e=>{e.preventDefault();gs=1});svg.addEventListener('gesturechange',e=>{e.preventDefault();if(Date.now()-padAt>100){zoomAt(1+(e.scale/gs-1)*speed(),e.clientX,e.clientY)}gs=e.scale});
+const tp=document.createElement('label');tp.innerHTML=`Trackpad speed<input type="range" min="0.5" max="2.5" step="0.1" value="${speed()}">`;tp.lastChild.oninput=e=>{prefs.tpad=+e.target.value;keep()};setM.append(tp);
+// shortcuts: color legend, stage view, stage editing, save
+const saveNow=()=>{try{const s=store(),k=$('title').value||'My layout';s[k]={...JSON.parse(JSON.stringify(state())),folder:s[k]?.folder};localStorage.setItem('layouts',JSON.stringify(s));toast('Layout saved')}catch(e){toast('This browser blocked saving')}};
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&k==='s'){e.preventDefault();e.stopImmediatePropagation();return saveNow()}
+ if(!e.shiftKey||e.ctrlKey||e.metaKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;const f={k:()=>{const b=[...document.querySelectorAll('label')].find(l=>l.textContent.trim()==='Color legend')?.firstChild;b?.click()},g:viewT,l:editT}[k];if(f){e.preventDefault();e.stopImmediatePropagation();f()}},true);
+$('help')?.addEventListener('click',()=>setTimeout(()=>{const d=document.querySelector('dialog[open]');if(d&&!d.querySelector('#more2'))d.insertAdjacentHTML('beforeend',`<p id="more2">${isMac?'⌘':'Ctrl'}+S save · Shift+K color legend · Shift+G stage view · Shift+L edit stage</p>`)}));
+// hovering a family or section name lights it up on the stage
+const lightIds=ids=>{let n=0;svg.querySelectorAll('[data-id]').forEach(g=>{const on=ids.has(+g.dataset.id);g.classList.toggle('on',on);n+=on});svg.classList.toggle('hl',n>0)};
+document.addEventListener('mouseover',e=>{const h=e.target.closest?.('h4,h5,#cw summary');if(!h||!h.closest('#inv,#right,dialog'))return;const t=(h.querySelector('b')||h).textContent.trim(),q=secs().find(s=>s.name===t),fam_=SEC[t==='Percussion players'?'Percussion':t];
+ const l=items.filter(i=>q?i.sec===q.id:fam_?fam_.includes(i.inst):t==='Keyboards and harp'?KEYB.includes(i.type):groupOf(i.type)===t&&i.type!=='chair');lightIds(new Set(l.map(i=>i.id)));h.onmouseleave=()=>lightIds(new Set())});
+// report a bug: a real link, so no browser can block it
+const bugB=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Report a bug');
+if(bugB)bugB.onclick=()=>{bugB.closest('details:not(.sg)')?.removeAttribute('open');document.querySelector('#bugd')?.remove();const d=document.createElement('dialog');d.id='bugd';d.innerHTML=`<h3>Report a bug</h3><p>What happened, and what were you doing?</p><textarea rows="5" style="width:320px;max-width:100%"></textarea><p><a target="_blank" rel="noopener">Open the report form</a> (press Submit on the form)</p><button>Close</button>`;document.body.append(d);
+ const t=d.querySelector('textarea'),a=d.querySelector('a'),set_=()=>a.href='https://docs.google.com/forms/d/e/1FAIpQLSdgQq0ZACilc425XIroCd3ocYyZFKaJJzR4UOTVZxe8hMBGPA/viewform?usp=pp_url&entry.771544832='+encodeURIComponent(`${t.value}\n\nVersion 1.0.0\n${navigator.userAgent}`);t.oninput=set_;set_();d.querySelector('button').onclick=()=>d.close();d.showModal()};
+// short first-time tours for stage crew and presentation
+const TOURS={crew:[['#cw','Tick things off here. The bar and counts follow along.'],['#wrap main','Tap a chair to check it with its stand, or tap only the stand. Tap a section name area to check the whole section.'],['#modes','Switch back to Editor here. Your checks are kept.']],present:[['#wrap main','Only the stage shows here. Pinch or scroll to zoom.'],['#modes','Move your pointer here to leave presentation.']]};
+function miniTour(key,n=0){document.querySelectorAll('.spot').forEach(x=>x.classList.remove('spot'));$('mini')?.remove();const s=TOURS[key][n];if(!s||!document.body.classList.contains(key))return;document.querySelector(s[0])?.classList.add('spot');
+ const c=document.createElement('div');c.id='mini';c.className='show';c.innerHTML=`<p>${s[1]}</p><button>Skip</button> <button>${TOURS[key][n+1]?'Next':'Done'}</button>`;document.body.append(c);const [x,y]=c.querySelectorAll('button');x.onclick=()=>miniTour(key,99);y.onclick=()=>miniTour(key,n+1)}
+new MutationObserver(()=>{for(const k of ['crew','present']){const on=document.body.classList.contains(k);if(on&&!localStorage.getItem('toured_'+k)){localStorage.setItem('toured_'+k,'1');miniTour(k)}else if(!on&&$('mini')&&document.querySelector('.spot')&&!document.body.classList.contains('crew')&&!document.body.classList.contains('present'))miniTour(k,99)}}).observe(document.body,{attributes:true,attributeFilter:['class']});
+addEventListener('resize',()=>render());render();
+</script>
+<style>
+.flag.on,.flag.on svg{color:#dc2626!important;fill:#dc2626!important}#tip{position:fixed;z-index:40;background:#1d2230;color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;max-width:220px;pointer-events:none}
+dialog.v9{border:1px solid #8884;border-radius:16px;padding:16px;background:#fff;color:#1d2230}body.dark dialog.v9{background:#1b202b;color:#f0f2f7}dialog.v9 button{border:1px solid #8885;border-radius:9px;padding:6px 11px;background:transparent;color:inherit;margin:2px}dialog.v9 textarea{width:100%;height:80px;box-sizing:border-box;border-radius:8px;background:transparent;color:inherit}
+#kitpad{width:min(560px,82vw);display:block;border:1px solid #8885;border-radius:14px;touch-action:none;margin:8px 0}
+#studio>div{position:relative;border-radius:18px;width:min(1040px,96vw)!important;padding:18px!important}#studio #pad{width:100%;height:auto;max-height:62vh;border-radius:14px}#studio button{border-radius:10px;border:1px solid #8885;padding:7px 12px;background:transparent;color:inherit;margin:2px}#studio button.on{background:var(--accent);border-color:var(--accent);color:#fff}#studio input{border-radius:8px}
+#sfoot{display:flex;justify-content:space-between;align-items:center;margin-top:8px}#cmp{position:absolute;right:18px;bottom:64px;width:220px;border:1px solid #8885;border-radius:12px;background:#fff;box-shadow:0 8px 24px #0003}
+body.dark #studio>div,body.dark #cmp{background:#1b202b!important;color:#f0f2f7}body.dark #studio #pad{background:#12151c}body.dark #studio path[stroke="#eee"]{stroke:#2c3342}body.dark #studio input{background:#252b38;color:#f0f2f7}
+</style>
+<script>
+(()=>{
+const el=(tag,cls)=>{const d=document.createElement(tag);if(cls)d.className=cls;document.body.append(d);return d},crewE=()=>ex.crew=ex.crew||{done:{},struck:{},flag:{},note:{},who:{}};
+// flags: our own box instead of the browser pop-up
+const fd=el('dialog','v9');
+function flagBox(id){const f=crewE().flag,set=t=>{if(window.crewChange)crewChange('flag',[String(id)],t,true);else{if(t)f[id]=t;else delete f[id];render()}fd.close()};
+ fd.innerHTML=`<b>Flag a problem</b><p><textarea placeholder="What is wrong? Leave blank to remove the flag.">${esc(f[id]||'')}</textarea></p><div style="display:flex;justify-content:space-between;width:320px"><button>Remove flag</button><button>Done</button></div>`;
+ const [rm,ok]=fd.querySelectorAll('button');rm.onclick=()=>set(0);ok.onclick=()=>set(fd.querySelector('textarea').value.trim()||0);fd.showModal()}
+addEventListener('click',e=>{const b=e.target.closest?.('[data-f]');if(!b)return;e.stopImmediatePropagation();e.preventDefault();flagBox(b.dataset.f)},true);
+const tip=el('div');tip.id='tip';tip.hidden=true;
+addEventListener('pointerover',e=>{const n=e.target.closest?.('[data-flag],[data-f]'),t=n&&ex.crew?.flag?.[n.dataset.flag||n.dataset.f];tip.hidden=!t;if(t){tip.textContent=t;tip.style.left=Math.min(e.clientX+12,innerWidth-230)+'px';tip.style.top=e.clientY+12+'px'}});
+addEventListener('pointerdown',e=>{const n=e.target.closest?.('[data-flag]');if(n&&window.crewOn){e.stopImmediatePropagation();e.preventDefault();flagBox(n.dataset.flag)}},true);
+// stands: one per pair of string players, and shared stands in percussion groups
+const STR=['Vln I','Vln II','Vla','Vc','Cb'],KBD=['marimba','vibes','xylo','glock','chimes','crot'],KEYS=['piano','upright','celesta','harpsi','organ','synth','ekeys'],ang=i=>Math.atan2(i.x-CX,CY-i.y),at=(r,t,d=0)=>({x:CX+(radii(r)[0]+d)*Math.sin(t),y:CY-(radii(r)[0]+d)*Math.cos(t)});
+const byId=id=>items.find(i=>i.id===id);
+function addStand(o){const s=make('stand',-1,{});Object.assign(s,o,{stand:false});return s}
+function percStands(){const g={};items.forEach(i=>{if(i.grp&&SNAP(i)&&!KEYS.includes(i.type))(g[i.grp]=g[i.grp]||[]).push(i)});
+ items=items.filter(i=>!i.gp||g[i.gp]?.length>1);items.forEach(i=>{if(i.shared&&!(g[i.grp]?.length>1)){i.stand=true;delete i.shared}});
+ for(const [k,l] of Object.entries(g)){if(l.length<2)continue;l.sort((a,b)=>a.x-b.x);const kb=l.find(i=>KBD.includes(i.type)),want=kb?0:l.length-1;
+  l.forEach(i=>{i.shared=true;i.stand=i===kb});const have=items.filter(i=>i.gp===+k);while(have.length>want)items.splice(items.indexOf(have.pop()),1);while(have.length<want)have.push(addStand({gp:+k}));
+  have.forEach((s,n)=>{const a=l[n],b=l[n+1],x=(a.x+b.x)/2,y=(a.y+b.y)/2,d=Math.hypot(x-CX,y-CY)||1;s.x=x-(x-CX)/d*26;s.y=y-(y-CY)/d*26})}}
+const L0=layout;layout=()=>{L0();
+ for(const i of items)if(i.type==='chair'&&i.even&&i.rail>=0){if(i.even.n===items.filter(o=>o.type==='chair'&&o.rail===i.rail).length&&i.even.r===i.rail){Object.assign(i,at(i.rail,i.even.t));i.auto=facing(i.rail,i.even.t)}else delete i.even}
+ percStands();
+ for(const s of items)if(s.pair){const [a,b]=s.pair.map(byId);if(!a||!b||a.rail!==b.rail){delete s.pair;continue}a.stand=b.stand=false;if(a.rail<0)continue;const t=(ang(a)+ang(b))/2;s.rail=-1;Object.assign(s,at(a.rail,t,-24));s.auto=facing(a.rail,t)}};
+function pairStrings(){const rows={};items.forEach(i=>{if(i.type==='chair'&&STR.includes(i.inst)&&i.rail>=0)(rows[i.inst+i.rail]=rows[i.inst+i.rail]||[]).push(i)});
+ for(const l of Object.values(rows)){l.sort((a,b)=>ang(a)-ang(b));for(let k=0;k+1<l.length;k+=2){const [a,b]=[l[k],l[k+1]];items=items.filter(s=>!(s.pair&&(s.pair.includes(a.id)||s.pair.includes(b.id))));a.stand=b.stand=false;addStand({pair:[a.id,b.id]})}}}
+// evenly space: real equal gaps across the row or section
+function even(){const c=cur(),s=secs()[selSec]||(c?.sec&&secs().find(q=>q.id===c.sec)),r0=selRail??c?.rail;if(!s&&!(r0>=0))return toast('Select a section, row or player first');
+ for(let r=0;r<N;r++){const l=items.filter(i=>i.type==='chair'&&i.rail===r&&(s?i.sec===s.id:r===r0&&!i.sec)).sort((a,b)=>ang(a)-ang(b));if(!l.length)continue;const n=items.filter(o=>o.type==='chair'&&o.rail===r).length;
+  const g=s&&rng(s,r),lo=g?g[0]*Math.PI/180:ang(l[0]),hi=g?g[1]*Math.PI/180:ang(l[l.length-1]);l.forEach((i,k)=>{i.off=0;i.even={r,n,t:g?lo+(hi-lo)*(k+.5)/l.length:l.length>1?lo+(hi-lo)*k/(l.length-1):lo}})}render();panel()}
+addEventListener('click',e=>{if(e.target.closest?.('#evr')){e.stopImmediatePropagation();even()}},true);
+addEventListener('keydown',e=>{if(!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()==='e'&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&!document.querySelector('dialog[open]')&&!(ex.lock||window.crewOn)){e.stopImmediatePropagation();e.preventDefault();even()}},true);
+addEventListener('pointerup',()=>{if(drag&&drag.moved){const i=cur();if(i)delete i.even;msel.forEach(id=>delete byId(id)?.even)}},true);
+// templates: half-circle rails level with the podium, fuller string sections
+for(const t of Object.values(TPL)){t.spread=t.spread.map(()=>180);(t.sec||[]).forEach(s=>{if(s.a0!==undefined){s.a0=Math.max(-90,s.a0);s.a1=Math.min(90,s.a1)}})}
+const F=TPL['Full orchestra'];F.sec.splice(0,5,pie('Violin I',-90,-37,{0:'Vln I*2',1:'Vln I*4',2:'Vln I*8'}),pie('Violin II',-37,14,{0:'Vln II*2',1:'Vln II*4',2:'Vln II*6'}),pie('Viola',14,52,{0:'Vla*2',1:'Vla*4',2:'Vla*4'}),pie('Cello',52,90,{0:'Vc*2',1:'Vc*2',2:'Vc*4'}),pie('Double bass',52,90,{3:'Cb*6'}));
+const s0=start;start=function(...a){const r=s0.apply(this,a);spread.fill(180);ex.pri=null;render();items=items.filter(s=>!(s.type==='stand'&&!s.gp&&STR.some(k=>items.some(c=>c.inst===k))));
+ items.forEach(i=>{if(STR.includes(i.inst))i.stand=true});render();pairStrings();render();panel();return r};
+// drum set builder
+const KP={snare:['Snare',11,2],tom:['Tom',10,4],floor:['Floor tom',13],ride:['Ride',14],crash:['Crash',12],china:['China',12],splash:['Splash',7],trash:['Trash',10],hihat:['Hi-hat',10],cowbell:['Cowbell',6],shaker:['Shaker',6],tamb:['Tambourine',8],block:['Woodblock',8],gong:['Gong',17]},METAL=['ride','crash','china','splash','trash','hihat','cowbell','gong'];
+const piece=p=>{const r=KP[p.k][1],m=METAL.includes(p.k),f=m?'#dcc36a':'#eadcc0',c=`fill="${f}" stroke="#7d7050" stroke-width="1.2"`;
+ return (p.k==='block'||p.k==='shaker'||p.k==='cowbell')?`<rect x="${p.x-r}" y="${p.y-r/2}" width="${r*2}" height="${r}" rx="${p.k==='shaker'?r/2:2}" ${c}/>`:`<circle cx="${p.x}" cy="${p.y}" r="${r}" ${c} ${p.k==='china'||p.k==='trash'?'stroke-dasharray="3 2"':''}/>${m?`<circle cx="${p.x}" cy="${p.y}" r="2" fill="#7d7050"/>`:''}`};
+const BASE=()=>[['snare',-20,14],['tom',-10,-20],['tom',12,-20],['floor',27,8],['hihat',-36,0],['crash',-30,-22],['ride',36,-18]].map(([k,x,y])=>({k,x,y}));
+const d0=draw;draw=i=>{const s=d0(i);if(i.type!=='kit')return s;i.parts=i.parts||BASE();return s.replace(/(<(circle|path|rect)[^>]*(class="s"|fill="#dcc36a")[^>]*\/>)+/,'<circle cx="0" cy="3" r="15" fill="#eadcc0" stroke="#7d7050"/>'+i.parts.map(piece).join(''))};
+const kd=el('dialog','v9');
+function kitBox(k){k.parts=k.parts||BASE();let pick=-1,move=false;
+ const show=()=>{const count=t=>k.parts.filter(p=>p.k===t).length,over=[count('snare')>2&&'2 snares',count('tom')+count('floor')>4&&'4 toms',k.parts.filter(p=>['ride','crash','china','splash','trash'].includes(p.k)).length>4&&'4 cymbals'].filter(Boolean);
+  kd.innerHTML=`<b>Build the drum set</b><div style="max-width:560px">${Object.entries(KP).map(([t,v])=>`<button data-add="${t}">+ ${v[0]}</button>`).join('')}</div><svg id="kitpad" viewBox="-80 -60 160 110"><circle cx="0" cy="3" r="15" fill="#eadcc0" stroke="#7d7050"/>${k.parts.map((p,n)=>`<g data-p="${n}" style="cursor:grab">${piece(p)}${n===pick?`<circle cx="${p.x}" cy="${p.y}" r="${KP[p.k][1]+2}" fill="none" stroke="#2563eb"/>`:''}</g>`).join('')}</svg><small>Drag pieces to arrange them.${over.length?' Over the recommended '+over.join(', ')+'.':' Recommended: up to 2 snares, 4 toms, 4 cymbals.'}</small><div style="display:flex;justify-content:space-between"><button id="kr" ${pick<0?'disabled':''}>Remove selected</button><button id="kx">Done</button></div>`;
+  kd.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{k.parts.push({k:b.dataset.add,x:(k.parts.length*17)%90-45,y:32});pick=k.parts.length-1;show()});
+  kd.querySelector('#kr').onclick=()=>{k.parts.splice(pick,1);pick=-1;show()};kd.querySelector('#kx').onclick=()=>{kd.close();render();panel()}};
+ kd.onpointerdown=e=>{const g=e.target.closest('[data-p]');if(g){pick=+g.dataset.p;move=true;kd.setPointerCapture(e.pointerId);show()}};
+ kd.onpointermove=e=>{if(!move)return;const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(kd.querySelector('#kitpad').getScreenCTM().inverse());Object.assign(k.parts[pick],{x:Math.round(Math.max(-70,Math.min(70,q.x))),y:Math.round(Math.max(-50,Math.min(40,q.y)))});show()};
+ kd.onpointerup=()=>move=false;show();kd.showModal()}
+const p0=panel;panel=()=>{p0();const i=cur();if(i?.type==='kit'&&!window.crewOn){$('right').querySelectorAll('.kitrow').forEach(n=>n.remove());$('right').insertAdjacentHTML('beforeend','<p><button id="kb">Edit drum set</button></p>');$('kb').onclick=()=>kitBox(i)}};
+// extra cymbals on their own
+for(const [k,n,r] of [['ridec','Ride cymbal',14],['china','China cymbal',12],['splash','Splash cymbal',8],['trashc','Trash cymbal',11],['hihatc','Hi-hat',11]]){MORE[k]=[n,r*2,`<circle class="s" r="${r}"/><circle r="2" fill="#7d7050"/>`];T[k]=n;W[k]=r*2;COL[k]='#dcc36a';$('kind').add(new Option(n,k))}
+// shape studio: larger, tidier, with a chair to compare size
+const st=studio;studio=function(a){st.call(this,a);const box=$('studio').firstElementChild,ico={select:'⤡',rect:'▭',oval:'◯',line:'╱',dash:'┄',pen:'✎'};
+ box.querySelectorAll('[data-tool]').forEach(b=>b.textContent=ico[b.dataset.tool]+' '+b.textContent);
+ const foot=document.createElement('div');foot.id='sfoot';const left=document.createElement('span');left.append($('sv'),$('sq'));foot.append(left,$('ss'));box.append(foot);
+ const cb=document.createElement('button');cb.textContent='🪑 Compare with chair';$('sg').after(cb);const c=document.createElement('div');c.id='cmp';c.hidden=true;box.append(c);
+ const draw_=()=>{if(!c.hidden)c.innerHTML=`<small style="padding:6px;display:block">Scale check</small><svg viewBox="-70 -50 140 100" width="100%"><rect x="-11" y="-10" width="22" height="20" rx="3" fill="#9aa3b5"/><rect x="-11" y="-15" width="22" height="4" fill="#6b7280"/><g opacity=".6" transform="${(()=>{const n=$('pad').querySelectorAll('[data-n]');if(!n.length)return '';const b=[...n].map(e=>e.getBBox()),x=Math.min(...b.map(v=>v.x)),y=Math.min(...b.map(v=>v.y)),X=Math.max(...b.map(v=>v.x+v.width)),Y=Math.max(...b.map(v=>v.y+v.height));return `translate(${-(x+X)/2} ${-(y+Y)/2})`})()}">${[...$('pad').querySelectorAll('[data-n]')].map(n=>n.outerHTML).join('')}</g></svg>`};
+ cb.onclick=()=>{c.hidden=!c.hidden;cb.classList.toggle('on',!c.hidden);draw_()};new MutationObserver(draw_).observe($('pad'),{childList:true})};
+const pl=palette;palette=()=>{pl();if($('newShape'))$('newShape').onclick=()=>studio()};
+// flag markers on the stage
+const R0=render;render=()=>{R0();if(document.body.classList.contains('present'))return;let h='';for(const [k,t] of Object.entries(ex.crew?.flag||{})){const i=byId(+String(k).replace('s',''));if(i)h+=`<g data-flag="${k}" style="cursor:pointer" transform="translate(${i.x+12} ${i.y-12}) rotate(${-flip})"><path d="M0 8V-8" stroke="#7f1d1d" stroke-width="1.5"/><path d="M0-8H10L7-4.5L10-1H0Z" fill="#dc2626"/></g>`}svg.firstElementChild?.insertAdjacentHTML('beforeend',h)};
+render();panel();
+})();
 </script>
 </body></html>
