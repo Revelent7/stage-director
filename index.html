@@ -50,7 +50,7 @@ Show <select id="show"><option>Instrument</option><option>Name</option><option>B
 <button id="zo">−</button><button id="fit">100%</button><button id="zi">+</button></div>
 <div id="wrap"><aside id="left" hidden></aside><main><svg id="svg" viewBox="0 0 1200 760"></svg></main><aside id="right"></aside></div>
 <script>
-var info=new Map();try{window.NEWUSER=!localStorage.getItem('stage2')&&!localStorage.getItem('layouts')}catch(e){}</script>
+var info=new Map();try{window.NEWUSER=!localStorage.getItem('stage2')&&!localStorage.getItem('layouts');if(window.NEWUSER)localStorage.setItem('needTour',1);else if(localStorage.getItem('needTour'))window.NEWUSER=true}catch(e){}</script>
 <script>
 const $=id=>document.getElementById(id),svg=$('svg'),CX=600,CY=700;let N=7;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -529,7 +529,7 @@ const delRail=r=>{if(spread.length<2)return;items.forEach(i=>{if(i.rail>r||(i.ra
 render=()=>{render4();const g=svg.firstElementChild;g.querySelectorAll('[data-plus],[data-plus]+text,[data-rail]').forEach(e=>e.remove());
  let under='',over='';for(let r=0;r<N;r++){under+=`<path data-rail="${r}" fill="none" stroke="${selRail===r?'#39f6':'#8881'}" stroke-width="14" style="cursor:grab" d="${line(r)}"/>`;
   const h=spread[r]*Math.PI/360,row=items.filter(i=>i.rail===r),ch=row.filter(i=>i.type==='chair');
-  for(const side of [-1,1]){const q=P(r,side*(h+.05));over+=`<g data-plus="${r}" data-side="${side}" style="cursor:pointer"><circle cx="${q.x}" cy="${q.y}" r="9" fill="#fff" stroke="#39f"/><text x="${q.x}" y="${q.y}">+</text></g>`;
+  for(const side of [-1,1]){const q=P(r,side*(h+22/radii(r)[0]));over+=`<g data-plus="${r}" data-side="${side}" style="cursor:pointer"><circle cx="${q.x}" cy="${q.y}" r="9" fill="#fff" stroke="#39f"/><text x="${q.x}" y="${q.y}">+</text></g>`;
    if(side>0&&row.length)over+=`<text x="${q.x}" y="${q.y+17}">${ch.length} / ${ch.filter(i=>i.stand).length+row.length-ch.length-row.filter(i=>!['chair','stand'].includes(i.type)).length}</text>`}}
  g.insertAdjacentHTML('afterbegin',under);g.insertAdjacentHTML('beforeend',over)};
 svg.onpointerdown=e=>{laymode=false;const plus=e.target.closest('[data-plus]');
@@ -607,7 +607,7 @@ svg.onpointerdown=e=>{const t=e.target,hit=t.closest('[data-id]'),ds=t.dataset;
    drag={mine:free?'free':'one',id:i.id,c:{x:e.clientX,y:e.clientY},pt:point(e),shift:e.shiftKey,snap};svg.setPointerCapture(e.pointerId)}
   render();panel();return}
  down6(e)};
-svg.onpointermove=e=>{if(drag&&drag.mine==='end'){spread[drag.r]=Math.round(endT(drag.r,point(e))*360/Math.PI);rails();render();return}
+svg.onpointermove=e=>{if(drag&&drag.mine==='end'){const was=spread[drag.r];spread[drag.r]=Math.round(endT(drag.r,point(e))*360/Math.PI);if(e.shiftKey&&mr.has(drag.r))mr.forEach(r=>{if(r!==drag.r)spread[r]=Math.max(40,Math.min(210,spread[r]+spread[drag.r]-was))});rails();render();return}
  if(!drag||!['one','free'].includes(drag.mine))return move6(e);
  if(!drag.moved&&Math.hypot(e.clientX-drag.c.x,e.clientY-drag.c.y)<5)return;drag.moved=true;drag.pt=point(e);const i=cur();
  if(drag.mine==='one'){ex.pri=i.id;if(e.shiftKey&&i.type==='chair'&&i.rail>=0){i.off=lenAt(i.rail,drag.pt)-i.base}else{i.off=0;slide(i,drag.pt)}}else ex.pri=null;render()};
@@ -622,7 +622,8 @@ render=()=>{const top=hist[hist.length-1];render5();const g=svg.firstElementChil
  g.insertAdjacentHTML('beforeend',h);mr.forEach(r=>g.querySelector(`[data-rail="${r}"]`)?.setAttribute('stroke','#39f6'));
  if(drag&&drag.moved){const n=g.querySelector(`[data-id="${sel}"]`);if(n)g.append(n)}
  if(!drag&&!busy&&top&&hist[hist.length-1]!==top)redo=[]};
-const undo=()=>{if(hist.length<2)return;busy=true;redo.push(hist.pop());selR=null;load(JSON.parse(hist[hist.length-1]));busy=false};
+const undoSig=t=>{const d=JSON.parse(t),r=v=>Math.round(v||0);return JSON.stringify([d.items.map(i=>[i.id,i.type,i.rail,i.sec,i.inst,i.who,i.seat,i.label,r(i.rot),i.rail<0?[r(i.x),r(i.y)]:r(i.off/4),i.stand,i.stool,i.stance,i.size,i.sizes,i.oct,i.lay,i.player]),d.spread,d.ex?.rail,d.ex?.sec,d.ex?.risers,d.ex?.st,d.title])};
+const undo=()=>{const now=undoSig(JSON.stringify(state()));busy=true;let moved=false;while(hist.length>1&&undoSig(hist[hist.length-1])===now){const x=hist.pop();if(!moved){redo.push(x);moved=true}}if(!moved&&hist.length>1)redo.push(hist.pop());selR=null;load(JSON.parse(hist[hist.length-1]));busy=false};
 const redoIt=()=>{const s=redo.pop();if(!s)return;busy=true;hist.push(s);load(JSON.parse(s));busy=false};
 const picked=()=>items.filter(i=>msel.has(i.id)||i.id===sel);
 const copy=()=>clip=picked().map(i=>JSON.parse(JSON.stringify(i)));
@@ -1187,7 +1188,9 @@ const combo=e=>[(e.ctrlKey||e.metaKey)&&M,e.altKey&&'Alt',e.shiftKey&&'Shift',e.
 const dlg=document.createElement('dialog');dlg.id='keys';document.body.append(dlg);let recording=null;
 function showKeys(){const row=(a,b)=>`<tr><td>${a}</td><td>${b}</td></tr>`;
  dlg.innerHTML=`<h3>Keyboard, trackpad and mouse</h3><table>${Object.entries(ACTS).map(([k,[n,d]])=>row(n,`${d} ${(prefs.keys[k]||[]).map((c,x)=>`<button data-rm="${k}:${x}" title="Remove">${esc(c)} ×</button>`).join(' ')} <button data-add-key="${k}">${recording===k?'Press keys… (Esc cancels)':'+ Add key'}</button>`)).join('')}${
- [['Select several',M+' + click'],['Select a range','Shift + click'],['Nudge / change rail','Arrow keys (Shift for bigger steps)'],['Rename','Double-click'],['Zoom','Pinch, mouse wheel, or '+M+' + scroll'],['Move the view','Two-finger scroll, Space + drag, or middle-click drag'],['Cancel placing','Esc']].map(r=>row(...r)).join('')}</table><p><button id="kc">Done</button></p>`;
+ [['Select several',M+' + click'],['Select a range','Shift + click'],['Nudge / change rail','Arrow keys (Shift for bigger steps)'],['Rename','Double-click'],['Zoom','Pinch, mouse wheel, or '+M+' + scroll'],['Move the view','Two-finger scroll, Space + drag, or middle-click drag'],['Cancel placing','Esc'],['Evenly space','Shift + E'],['Sightlines','Shift + V'],['Slide and bow warnings','Shift + B'],['Lock layout','Shift + L']].map(r=>row(...r)).join('')}</table>`;
+ dlg.insertAdjacentHTML('afterbegin','<button id="kc" class="xclose" aria-label="Close">✕</button>');
+ dlg.onclick=e=>{const r=dlg.getBoundingClientRect();if(e.target===dlg&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)){recording=null;dlg.close()}};
  dlg.querySelectorAll('[data-add-key]').forEach(b=>b.onclick=()=>{recording=b.dataset.addKey;showKeys()});
  dlg.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{const [k,x]=b.dataset.rm.split(':');prefs.keys[k].splice(x,1);keep();showKeys()});
  $('kc').onclick=()=>{recording=null;dlg.close()}}
@@ -1942,7 +1945,7 @@ STEPS.splice(STEPS.length-1,0,
  ['Select and move','Click a player to edit them. Drag along a row to reorder, or hold Shift while dragging to change the spacing. Drag over empty space to select several.',tStage],
  ['Shortcuts','Ctrl or ⌘ with C, X and V copies, cuts and pastes. D duplicates a selection or a whole section. Z undoes, and Delete removes.',tStage],
  ['Rows','Drag a row to move it closer or further. Drag the dots at its ends to widen it. Shift+click several rows to change them together.',tStage],
- ['Section shapes','Click a section name to choose Pie, Box or L shape and how many rows deep it goes. Double-click the name to rename it.',tStage],
+ ['Section shapes','Click a section name to choose Pie or L shape and how many rows deep it goes. Double-click the name to rename it.',tStage],
  ['Edit panel','Whatever you select is edited here: instrument, player name, seat number, sitting or standing, size and rotation.',tSide],
  ['Percussion chairs','Add more has Percussion Chairs, which makes a centered row behind the instruments.',()=>$('addmenu').parentNode],
  ['Moving around','Pinch or scroll to zoom. Space+drag, right-drag or middle-drag moves the view. The 100% button snaps back.',()=>$('zoom')],
@@ -1996,11 +1999,11 @@ svg.addEventListener('pointermove',e=>{if(!ex.sm||drag)return;const g=e.target.c
  if(on)svg.firstElementChild.insertAdjacentHTML('beforeend',`<path id="sl_" d="M${CX} ${CY}L${i.x} ${i.y}" stroke="${b?'#e11d48':'#16a34a'}" stroke-width="3" style="pointer-events:none"/>`)});
 // lock: the view still moves, players do not
 const lockb=document.createElement('button');lockb.id='lockb';document.body.append(lockb);
-function placeLock(){const r=svg.parentElement.getBoundingClientRect();lockb.style.left=r.left+10+'px';lockb.style.top=r.top+10+'px';lockb.textContent=ex.lock?'🔒':'🔓';lockb.title=ex.lock?'Layout locked':'Lock layout';document.body.classList.toggle('locked',!!ex.lock)}
-lockb.onclick=()=>{ex.lock=!ex.lock;sel=selRail=selSec=null;msel.clear();render();panel()};addEventListener('resize',placeLock);
-let lp=null;svg.addEventListener('pointerdown',e=>{if(!ex.lock||e.button!==0)return;e.stopImmediatePropagation();lp={x:e.clientX,y:e.clientY};svg.setPointerCapture(e.pointerId)},true);
+function placeLock(){const r=svg.parentElement.getBoundingClientRect();lockb.style.left=r.left+10+'px';lockb.style.top=r.top+10+'px';lockb.textContent=(ex.lock||window.crewOn)?'🔒':'🔓';lockb.title=(ex.lock||window.crewOn)?'Layout locked':'Lock layout';document.body.classList.toggle('locked',!!(ex.lock||window.crewOn))}
+lockb.onclick=()=>{ex.lock=!(ex.lock||window.crewOn);sel=selRail=selSec=null;msel.clear();render();panel()};addEventListener('resize',placeLock);
+let lp=null;svg.addEventListener('pointerdown',e=>{if(!(ex.lock||window.crewOn)||e.button!==0)return;e.stopImmediatePropagation();lp={x:e.clientX,y:e.clientY};svg.setPointerCapture(e.pointerId)},true);
 svg.addEventListener('pointermove',e=>{if(!lp)return;e.stopImmediatePropagation();const k=svg.getScreenCTM().a;zm.x-=(e.clientX-lp.x)/k;zm.y-=(e.clientY-lp.y)/k;lp={x:e.clientX,y:e.clientY};view()},true);
-for(const t of ['pointerup','pointercancel','dblclick','contextmenu','drop'])svg.addEventListener(t,e=>{if(!ex.lock)return;lp=null;e.preventDefault();e.stopImmediatePropagation()},true);
+for(const t of ['pointerup','pointercancel','dblclick','contextmenu','drop'])svg.addEventListener(t,e=>{if(!(ex.lock||window.crewOn)||(e.type.startsWith('pointer')&&e.button!==0))return;lp=null;e.preventDefault();e.stopImmediatePropagation()},true);
 // "Add more" becomes one word with a symbol
 $('addmenu').parentNode.querySelector('summary').innerHTML='⊕ More';
 // walkthrough: exact highlight, and the card only moves between three spots
@@ -2033,7 +2036,7 @@ body.locked #lockb{color:color-mix(in srgb,var(--accent) 80%,#000)!important;fil
 </style>
 <script>
 const ico=d=>`<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px;display:inline-block;vertical-align:-2px"><path d="${d}"/></svg>`;
-placeLock=()=>{const r=svg.parentElement.getBoundingClientRect();lockb.style.left=r.right-44+'px';lockb.style.top=r.top+10+'px';lockb.innerHTML=ico(ex.lock?'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4':'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8-1');lockb.title=ex.lock?'Unlock layout':'Lock layout';document.body.classList.toggle('locked',!!ex.lock)};
+placeLock=()=>{const r=svg.parentElement.getBoundingClientRect();lockb.style.left=r.right-44+'px';lockb.style.top=r.top+10+'px';lockb.innerHTML=ico(ex.lock?'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4':'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8-1');lockb.title=(ex.lock||window.crewOn)?'Unlock layout':'Lock layout';document.body.classList.toggle('locked',!!(ex.lock||window.crewOn))};
 // evenly space: inside a section stays inside; on a rail stops at section walls
 const seatO=seat;seat=i=>isPc(i)?'':seatO(i);
 function evenSel(){if(ex.lock)return;const done=new Set(),sel_=items.filter(i=>(msel.has(i.id)||i.id===sel)&&i.type==='chair'&&i.rail>=0),s=secs()[selSec];
@@ -2065,7 +2068,7 @@ const tight=()=>items.filter(i=>{if(i.type!=='chair')return false;const rest=ite
  if(/Tbn/.test(i.inst)){const d=Math.hypot(CX-i.x,CY-i.y),fx=(CX-i.x)/d,fy=(CY-i.y)/d;
   const ahead=rest.map(o=>({f:(o.x-i.x)*fx+(o.y-i.y)*fy,s:(o.x-i.x)*-fy+(o.y-i.y)*fx})).filter(o=>o.f>10&&o.f<68&&Math.abs(o.s)<40);
   return ahead.some(o=>Math.abs(o.s)<14)||ahead.some(l=>l.s<0&&ahead.some(r=>r.s>0&&r.s-l.s<36))}
- return ['Vln I','Vln II','Vla','Vc'].includes(i.inst)&&rest.some(o=>Math.hypot(o.x-i.x,o.y-i.y)<36)});
+ return ['Vln I','Vln II','Vla','Vc','Cb'].includes(i.inst)&&rest.some(o=>Math.hypot(o.x-i.x,o.y-i.y)<(i.inst==='Cb'||o.inst==='Cb'?34.5:34.5))});
 const labels=()=>{};
 const renderO=render;render=()=>{renderO();const bad=prefs.warn===false?[]:tight();
  svg.firstElementChild.insertAdjacentHTML('beforeend',bad.map(i=>`<text x="${i.x+13}" y="${i.y-11}" style="font-size:15px;font-weight:800;fill:#f59e0b">!<title>Tight space for slide or bow</title></text>`).join(''));labels();
@@ -2079,7 +2082,12 @@ function show(t,h,printable){inf.innerHTML=`<h3>${t}</h3>${h}<p>${printable?'<bu
   const d=f.contentDocument;d.open();d.write(`<!doctype html><meta charset="utf-8"><style>body{font:13px sans-serif;margin:12px;color:#000}.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cards div{border:1px dashed #888;padding:14px;break-inside:avoid}</style><h2>${esc(t)}</h2>${h}`);d.close();setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print()},200)}}
 const nm=i=>i.type==='chair'?(FULL[i.inst]||'Chair'):(i.label?.trim()||T[i.type]);
 const fileM=$('exp').closest('.menu');
-addB(fileM,ico('M3 5h18v14H3zM7 10h10M7 14h6')+' Seat cards',()=>show('Seat cards',`<div class="cards">${items.filter(i=>i.type==='chair').sort((a,b)=>a.rail-b.rail||a.x-b.x).map(i=>`<div><b>${esc(nm(i))} ${esc(String(seat(i)))}</b><br>${esc(i.who||'Name: ________')}<br><small>Row ${i.rail+1} · ${esc($('title').value)}</small></div>`).join('')}</div>`,true));
+const scoreOrder=()=>{const e=ex.ens||'',ww='Picc,Fl,Ob,E. Hn,Cl,B. Cl,Cb. Cl,Bsn,Cbsn',sx='A. Sax,T. Sax,B. Sax',
+ br=/jazz/i.test(e)?'Tpt,Hn,Tbn,B. Tbn,Euph,Tuba':/orchestra|string/i.test(e)&&!/guitar/i.test(e)?'Hn,Tpt,Tbn,B. Tbn,Euph,Tuba':'Tpt,Hn,Tbn,B. Tbn,Euph,Tuba',
+ l=[ww,sx,br,'Perc,Harp,Gtr,Vln I,Vln II,Vla,Vc,Cb'].join(',').split(',');
+ const rank=i=>{const k=l.indexOf(i.inst);return k>=0?k:i.inst?100+INST.indexOf(i.inst):999},part=i=>{const v=String(seat(i));return /^[PC]/i.test(v)?0:parseInt(v)||99};
+ return items.filter(i=>i.type==='chair').sort((a,b)=>rank(a)-rank(b)||part(a)-part(b))};
+addB(fileM,ico('M3 5h18v14H3zM7 10h10M7 14h6')+' Seat cards',()=>show('Seat cards',`<div class="cards">${scoreOrder().map(i=>`<div><b>${esc(nm(i))} ${i.inst==='Picc'&&items.filter(o=>o.inst==='Picc').length<2?'':esc(String(seat(i)))}</b><br>${esc(i.who||'Name: ________')}<br><small>Row ${i.rail+1} · ${esc($('title').value)}</small></div>`).join('')}</div>`,true));
 [...fileM.querySelectorAll('button')].filter(b=>/Stage crew/i.test(b.textContent)&&!b.querySelector('svg')).forEach(b=>b.insertAdjacentHTML('afterbegin',ico('M9 4h6v3H9zM6 5h3M15 5h3v16H6V5M9 12l2 2 4-4')+' '));
 const count=l=>l.reduce((c,i)=>{if(i.type!=='text'){const k=nm(i);c[k]=(c[k]||0)+1}return c},{});
 const compare=(name,d)=>{const a=count(d.items),b=count(items);show(`${esc(name)} vs current`,`<table><tr><th></th><th>Saved</th><th>Now</th></tr>${[...new Set([...Object.keys(a),...Object.keys(b)])].map(k=>`<tr style="${a[k]!==b[k]?'color:#d97706;font-weight:700':''}"><td>${esc(k)}</td><td>${a[k]||0}</td><td>${b[k]||0}</td></tr>`).join('')}</table>`)};
@@ -2109,7 +2117,7 @@ header,#rail{position:relative;z-index:20}#lockb,#stat{z-index:1!important}.menu
 body.dark #right details>summary{background:#252b38!important;color:#f0f2f7!important;border-color:#3a4254}
 #right details p{margin:10px 0;line-height:2.2}#right details summary svg{width:14px;height:14px}
 .sw button.picked{outline:2px solid currentColor;outline-offset:2px;box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 35%,transparent)}
-body.present #wrap main{position:fixed!important;inset:0;z-index:25;background:inherit}
+body.present #wrap main{overflow:visible!important;position:relative;z-index:25}body.present #wrap main svg{overflow:visible}
 #help{width:30px;height:30px;border-radius:50%!important;padding:0;font-weight:700}
 #empty{position:fixed;z-index:3;transform:translate(-50%,-50%);text-align:center;width:340px}#empty button{display:block;width:100%;margin:8px 0;padding:11px}
 body.present #empty{display:none}
@@ -2129,16 +2137,25 @@ const mark=()=>setM.querySelectorAll('.sw button').forEach(b=>b.classList.toggle
 setM.querySelector('.sw')?.addEventListener('click',()=>setTimeout(mark));setM.querySelector('.sw')?.addEventListener('input',()=>setTimeout(mark));mark();
 // shortcut sheet gets its own ? button
 const kb=[...setM.querySelectorAll('button')].find(b=>/Keyboard and mouse/.test(b.textContent));
-if(kb){const open_=kb.onclick;kb.id='help';kb.textContent='?';kb.title='Keyboard and mouse shortcuts';kb.onclick=e=>{open_.call(kb,e);const d=document.querySelector('dialog[open]');if(d&&!d.querySelector('#more'))d.insertAdjacentHTML('beforeend','<p id="more">Shift+E evenly space · Shift+V sightlines · Shift+B slide and bow warnings</p>')};$('undo').before(kb)}
+if(kb){const open_=kb.onclick;kb.id='help';kb.textContent='?';kb.title='Keyboard and mouse shortcuts';kb.onclick=e=>{open_.call(kb,e);const d=document.querySelector('dialog[open]');};$('undo').before(kb)}
 // empty stage: three ways to start
 const emp=document.createElement('div');emp.id='empty';emp.hidden=true;emp.innerHTML='<h2>Your stage is empty</h2><p>How would you like to start?</p><button>Choose a template</button><button>Type an instrument list</button><button>Add the first chair</button>';document.body.append(emp);
 const [eT,eL,eC]=emp.querySelectorAll('button');eT.onclick=()=>openHome();eL.onclick=()=>listBox();eC.onclick=()=>header('+ Chair').click();
-const renderP=render;render=()=>{renderP();const r=svg.parentElement.getBoundingClientRect();emp.hidden=!!(items.length||secs().length||ex.lock);emp.style.left=r.left+r.width/2+'px';emp.style.top=r.top+r.height*.4+'px'};
+const renderP=render;render=()=>{renderP();const r=svg.parentElement.getBoundingClientRect();emp.hidden=!!(items.length||secs().length||(ex.lock||window.crewOn));emp.style.left=r.left+r.width/2+'px';emp.style.top=r.top+r.height*.4+'px'};
 render();
 </script>
 <style>
-header button:not(#help),header summary,.menu button:not(.sw *),.menu summary,#addmenu button,#tools button:not(summary){height:28px!important;min-height:0!important;padding:0 10px!important;font-size:13px!important;line-height:1!important;margin-block:2px!important;box-sizing:border-box}
-header button svg,.menu button svg,#addmenu button svg{width:15px!important;height:15px!important;vertical-align:middle}
+header>button:not(#help),header>details>summary{height:28px!important;margin-block:2px!important;box-sizing:border-box;white-space:nowrap}
+.menu{width:max-content;min-width:270px;max-width:92vw;overflow-x:hidden}
+.menu button:not(.sw *,[hidden]),.menu details:not(.sg)>summary,#addmenu button:not([hidden]),#tools button:not([hidden]){display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-start;gap:8px;height:auto!important;min-height:30px!important;margin:2px 0!important;padding:4px 10px!important;font-size:13px!important;line-height:1.3!important;white-space:nowrap;box-sizing:border-box}
+.menu button:not(.sw *) svg,.menu summary svg,#addmenu button svg,#tools button svg{width:15px!important;height:15px!important;flex:none;margin:0!important}
+.sw{display:flex!important;flex-wrap:nowrap;align-items:center;gap:4px;margin:8px 0}
+.sw>span{margin-right:auto;font-size:13px}
+.sw button,.sw input{width:20px!important;height:20px!important;min-width:0!important;min-height:0!important;flex:none;padding:0!important;margin:0!important;border-radius:50%!important;box-sizing:border-box;overflow:hidden}
+.sw input::-webkit-color-swatch-wrapper{padding:0}.sw input::-webkit-color-swatch{border:0;border-radius:50%}
+.xclose{position:sticky;top:0;float:right;z-index:5;width:30px;height:30px;padding:0;border:1px solid #8885!important;border-radius:50%!important;background:#fff!important;color:#1d2230!important;font-size:15px;cursor:pointer}
+body.dark .xclose{background:#252b38!important;color:#f0f2f7!important}
+#start section #hx{position:sticky;top:0;z-index:5}
 header .homeb{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:5px}
 header summary{display:flex!important;align-items:center;justify-content:center;gap:5px;list-style:none}
 #help{width:28px!important;height:28px!important}
@@ -2146,7 +2163,7 @@ header summary{display:flex!important;align-items:center;justify-content:center;
 body.present :is(#ver,#upd){display:none!important}
 #upd{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:2000;display:flex;align-items:center;gap:12px;padding:10px 12px 10px 16px;border-radius:10px;background:#14213d;color:#fff;box-shadow:0 8px 28px #0005;font-size:13px;max-width:92vw}
 #upd button{border:1px solid #ffffff55;background:#ffffff18;color:#fff;border-radius:7px;height:28px;padding:0 10px;cursor:pointer}
-.rel{font-size:12px;max-width:260px}.rel h4{margin:8px 0 2px}.rel ul{margin:2px 0;padding-left:18px}details.old>summary{margin:6px 0;cursor:pointer}
+.rel{font-size:12px;max-width:340px}.rel h4{margin:8px 0 2px}.rel ul{margin:2px 0;padding-left:18px}details.old>summary{margin:6px 0;cursor:pointer}
 #cardsheet .cards{grid-template-columns:1fr 1fr}
 @media print{body.pcards{display:block!important;height:auto!important;overflow:visible!important;background:#fff!important;color:#000!important;padding:0!important}body.pcards>*:not(#cardsheet){display:none!important}body.pcards #cardsheet{display:block!important;padding:10mm}#cardsheet .cards{display:grid!important;gap:4mm}#cardsheet .cards div{border:1px dashed #888;padding:6mm;break-inside:avoid;color:#000}}
 </style>
@@ -2154,12 +2171,10 @@ body.present :is(#ver,#upd){display:none!important}
 /* VERSIONS: Major.Minor.Patch. Major = the whole app looks or feels different. Minor = features added or removed, small but important changes. Patch = bug fixes only.
    The highest kind wins and lower numbers reset (1.0.1 + minor = 1.1.0). To release: add a new entry at the TOP and put the same number in version.json. */
 const RELEASES=[
- {v:'1.0.0',date:'December 28, 2026',
-  added:['Update banner with a View report button','Update history in Settings','Version number in the corner of the stage','Online update check (when hosted on GitHub Pages)'],
-  fixed:['Seat cards print on a clean page','Menu and Sightlines buttons are the same size as other buttons','Bow warnings start at a slightly wider spacing','Removed the folder icon from layout folders','Removed an empty Settings section']}
+ {v:'1.0.0',date:'December 28, 2026',groups:{"Building the stage": ["Templates for full, chamber and string orchestra, wind ensemble, brass band, jazz band and combo, choir, rock and guitar groups, small chamber groups and more", "Start from a typed instrument list", "Chairs, stools, stands, rails, sections and risers", "Instruments including mallets, drums, keyboards and harp", "Draw your own shapes", "Text labels and note pins", "Microphones, power outlets, cables and stand lights", "Adjustable stage size, rail spacing and rail curve"], "Arranging": ["Drag one or many, including out of a section", "Evenly space chairs", "Duplicate chairs and whole sections", "Fit chairs on stage", "Ruler", "Undo, redo and lock (Shift+L)", "Select several rails by box drag or Shift+click", "Evenly space a whole section", "Right-click menu, floating toolbar and search"], "Checking": ["Slide and bow spacing warnings", "Sightlines from the conductor", "Player and stand counts", "Missing-equipment badge", "Equipment inventory", "Stage crew checklist"], "Saving and sharing": ["Layouts with folders, autosave and version history with a chosen interval", "Compare a saved layout with the current one", "Your own templates and saved stages", "Import and export files", "Share by link or QR code", "Back up and restore everything, with reminders", "Report a bug", "Export a picture", "Print in color or monochrome, with logo and concert date", "Seat cards in score order"], "Concerts and display": ["Several pieces per concert with smooth changes", "Instrument, name or both labels", "Conductor and player views", "Presentation mode", "Autohiding section and rail handles", "Instrument highlighting and color legend", "Pinned instruments", "Copy a section to another layout", "Stage crew mode"], "App": ["Light and dark themes with accent colors", "Keyboard shortcuts you can change", "Walkthrough for new users", "Update banner, update history and version number", "Online update check"]}}
 ];
 (()=>{
-const V=RELEASES[0].v,list=(t,a)=>a?.length?`<h4>${t}</h4><ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'',body=r=>`<div class="rel">${list('New features and changes',r.added)}${list('Bug fixes',r.fixed)}</div>`,head=r=>`Version ${r.v}, ${r.date}`;
+const V=RELEASES[0].v,list=(t,a)=>a?.length?`<h4>${t}</h4><ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'',body=r=>`<div class="rel">${Object.entries(r.groups||{}).map(([t,a])=>list(t,a)).join('')}${list('New features and changes',r.added)}${list('Bug fixes',r.fixed)}</div>`,head=r=>`Version ${r.v}, ${r.date}`;
 // update history: newest always open, older ones fold
 const [top_,...old]=RELEASES,h=document.createElement('details');h.className='sg';
 h.innerHTML=`<summary>Update history</summary><p><b>${head(top_)}</b></p>${body(top_)}${old.map(r=>`<details class="old"><summary>${head(r)}</summary>${body(r)}</details>`).join('')}`;
@@ -2172,7 +2187,7 @@ new ResizeObserver(place_).observe(svg.parentElement);addEventListener('resize',
 function banner(msg,label,act,ms){$('upd')?.remove();const b=document.createElement('div');b.id='upd';b.setAttribute('role','status');b.innerHTML=`<span>${msg}</span><button>${label}</button><button aria-label="Close">✕</button>`;document.body.append(b);
  const [go,x]=b.querySelectorAll('button');let t;const arm=()=>{if(ms)t=setTimeout(()=>b.remove(),ms)};b.onmouseenter=b.onfocusin=()=>clearTimeout(t);b.onmouseleave=arm;arm();x.onclick=()=>b.remove();go.onclick=()=>{b.remove();act()}}
 let seen;try{seen=localStorage.getItem('seenVersion');localStorage.setItem('seenVersion',V)}catch(e){}
-if(seen!==V)banner(`There’s been an update. You’re on version ${V}.`,'View report',()=>show(head(top_),body(top_)),20000);
+if(seen!==V&&!(window.NEWUSER&&!seen))banner(`There’s been an update. You’re on version ${V}.`,'View report',()=>show(head(top_),body(top_)),20000);
 // online updates
 if(location.protocol.startsWith('http')){
  navigator.serviceWorker?.register('sw.js').catch(()=>{});
@@ -2185,6 +2200,408 @@ onbeforeprint=()=>{if(!document.body.classList.contains('pcards'))bp?.()};
 onafterprint=()=>{document.body.classList.remove('pcards');ap?.()};
 const sc=[...fileM.querySelectorAll('button')].find(b=>b.textContent.includes('Seat cards')),open_=sc.onclick;
 sc.onclick=e=>{open_.call(sc,e);const b=$('ip');if(b)b.onclick=()=>{card.innerHTML=inf.querySelector('.cards').outerHTML;inf.close();document.body.classList.add('pcards');setTimeout(()=>print(),100)}};
+$('lt').querySelectorAll('svg').forEach(n=>n.remove());$('lt').textContent='Rail width panel';
+const sw=setM.querySelector('.sw');sw?.insertAdjacentHTML('afterbegin','<span>Colors</span>');
 })();
+</script>
+<style>
+svg :is([data-plus],[data-end],[data-sb],[data-radd]){opacity:0;transition:none!important}
+svg [data-plus]+text{opacity:0}
+svg :is([data-plus],[data-end],[data-sb],[data-radd]).nr,svg [data-plus].nr+text,body.handles-on svg :is([data-plus],[data-plus]+text,[data-end],[data-sb],[data-radd]){opacity:1}
+svg path[stroke="#e6e6e6"]{pointer-events:none}
+svg path.mrail{stroke:#39f8!important}
+header,#rail,#right,#grip,#zoom{transition:opacity .35s,visibility .35s}
+#lockb{width:34px!important;height:34px!important;padding:0!important;font-size:15px;line-height:1;transform:none!important;box-sizing:border-box}
+#leave button,button#leave{background:#fff;color:#1d2230;border:1px solid #8886;border-radius:8px}
+body.dark #leave button,body.dark button#leave{background:#252b38;color:#f0f2f7}
+#shade{z-index:1900!important}#tour{z-index:1901!important}
+body.noempty #empty{display:none!important}
+#short{position:fixed;z-index:6;display:flex;align-items:center;gap:6px;height:24px;padding:0 4px 0 10px;border-radius:12px;font-size:11px;background:#f6dede;color:#8c2f2f;border:1px solid #d9a3a3}
+body.dark #short{background:#3d2227;color:#eeb4b4;border-color:#7a3b44}
+#short[hidden],body.present #short{display:none}
+#short button{border:0;background:none;color:inherit;cursor:pointer;padding:0 4px}
+@media print{#short{display:none!important}}
+</style>
+<script>
+(()=>{
+const get=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}},set=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+// handles: autohide or always visible
+const handles=$=>document.body.classList.toggle('handles-on',$==='show');
+const row=document.createElement('label');row.innerHTML='Handles <select id="hmode"><option value="hide">Autohide</option><option value="show">Always visible</option></select>';
+const view_=[...setM.querySelectorAll(':scope>details.sg')].find(d=>d.querySelector('summary').textContent.trim().startsWith('View'));(view_||setM).append(row);
+const hm=row.querySelector('select');hm.value=get('handles','hide');handles(hm.value);hm.onchange=()=>{set('handles',hm.value);handles(hm.value)};
+let at={x:-999,y:-999};
+const near=now=>{if(now===true)svg.classList.add('instant');svg.querySelectorAll('[data-plus],[data-end],[data-sb],[data-radd]').forEach(n=>{const r=n.getBoundingClientRect();n.classList.toggle('nr',Math.hypot(r.x+r.width/2-at.x,r.y+r.height/2-at.y)<70)});if(now===true){svg.getBoundingClientRect();svg.querySelector('[data-end]')&&getComputedStyle(svg.querySelector('[data-end]')).opacity;svg.classList.remove('instant')}};
+addEventListener('pointermove',e=>{at={x:e.clientX,y:e.clientY};near()});
+// round custom colour button
+const pick=setM.querySelector('.sw input');if(pick)pick.style.cssText+=';width:20px!important;height:20px!important;min-height:0!important;max-height:20px!important;flex:0 0 20px!important;padding:0!important;border:0!important;border-radius:50%!important;appearance:none;-webkit-appearance:none;overflow:hidden';
+// box drag over rails or their end dots selects rails
+let from=null;
+addEventListener('pointerdown',e=>{from=svg.contains(e.target)?{x:e.clientX,y:e.clientY}:null},true);
+addEventListener('pointerup',e=>{if(!from||drag?.mine?.key!=='box')return;const x=[from.x,e.clientX].sort((a,b)=>a-b),y=[from.y,e.clientY].sort((a,b)=>a-b);if(x[1]-x[0]<6&&y[1]-y[0]<6)return;
+ const inside=(a,b)=>a>=x[0]&&a<=x[1]&&b>=y[0]&&b<=y[1],found=new Set();
+ svg.querySelectorAll('[data-end]').forEach(c=>{const r=c.getBoundingClientRect();if(inside(r.x+r.width/2,r.y+r.height/2))found.add(+c.dataset.end)});
+ setTimeout(()=>{if(!found.size&&!msel.size)svg.querySelectorAll('path[data-rail]').forEach(p=>{const m=p.getScreenCTM(),L=p.getTotalLength();for(let d=0;d<=L;d+=8){const q=p.getPointAtLength(d).matrixTransform(m);if(inside(q.x,q.y)){found.add(+p.dataset.rail);break}}});
+  if(found.size){mr=found;msel.clear();sel=selRail=selSec=null;render();panel()}},0)},true);
+// lock: keys, and nothing can be added, removed or moved
+addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('present'))present(false);
+ if(e.key.toLowerCase()==='l'&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)){e.preventDefault();e.stopImmediatePropagation();lockb.click()}},true);
+let snap=null,owner=null;
+// stock warning badge
+const badge=document.createElement('div');badge.id='short';badge.hidden=true;badge.innerHTML='<span></span><button aria-label="Dismiss">✕</button>';document.body.append(badge);
+badge.querySelector('button').onclick=()=>{set('shortOff',get('inventory',''));badge.hidden=true};
+function stock(){let have={};try{have=JSON.parse(get('inventory','{}'))||{}}catch(e){}const need={};
+ for(const p of pieces()){const c=tally(p.d);c.Microphone=p.d.items.filter(i=>i.type==='mic').length;c.Amplifier=p.d.items.filter(i=>i.type==='amp').length;for(const k of OWN)need[k]=Math.max(need[k]||0,c[k]||0)}
+ const miss=OWN.filter(k=>have[k]!==undefined&&have[k]<need[k]),n=miss.reduce((a,k)=>a+need[k]-have[k],0),r=svg.parentElement.getBoundingClientRect();
+ badge.hidden=!n||get('shortOff')===get('inventory','');badge.firstChild.textContent=n+' missing';badge.title=miss.map(k=>`Short ${need[k]-have[k]} ${k.toLowerCase()}${need[k]-have[k]>1&&!k.endsWith('s')?'s':''}`).join(', ');
+ badge.style.left=r.left+10+'px';badge.style.top=r.top+15+'px'}
+document.addEventListener('input',()=>setTimeout(stock,100));
+// empty stage
+const know=document.createElement('button');know.textContent='I know what I’m doing';emp.append(know);
+const quiet=()=>document.body.classList.toggle('noempty',!!get('noEmpty'));know.onclick=()=>{set('noEmpty',1);quiet()};quiet();
+// evenly space a whole section
+function evenSection(){const c=secs()[selSec];if(!c||(ex.lock||window.crewOn))return;items.filter(i=>i.sec===c.id&&i.type==='chair').forEach(i=>i.off=0);render()}
+const P0=panel;panel=()=>{P0();if(selSec!=null&&!mr.size&&secs()[selSec]){$('evr')?.remove();$('right').insertAdjacentHTML('beforeend','<p><button id="evr">Evenly space this section (Shift+E)</button></p>');$('evr').onclick=evenSection}};
+addEventListener('keydown',e=>{if(e.shiftKey&&e.key.toLowerCase()==='e'&&selSec!=null&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)){e.preventDefault();e.stopImmediatePropagation();evenSection()}},true);
+const R0=render;render=()=>{
+ if(ex.lock){if(owner!==ex){owner=ex;snap=JSON.stringify(items)}else if(JSON.stringify(items.map(i=>[i.id,i.x,i.y,i.rail]))!==JSON.stringify(JSON.parse(snap).map(i=>[i.id,i.x,i.y,i.rail])))items.splice(0,items.length,...JSON.parse(snap))}else owner=null;
+ R0();svg.querySelectorAll('path[data-rail]').forEach(p=>p.classList.toggle('mrail',mr.has(+p.dataset.rail)));near(true);if(!drag)stock()};
+// walkthrough targets
+const step=t=>STEPS.find(a=>a[0]===t),move=(t,after)=>{const a=step(t);if(!a)return;STEPS.splice(STEPS.indexOf(a),1);STEPS.splice(STEPS.indexOf(step(after))+1,0,a)};
+if(step('Concert and printing')){step('Concert and printing')[2]=()=>header('Layouts');move('Concert and printing','Layouts')}
+if(step('Settings'))step('Settings')[2]=()=>setM.closest('details').querySelector('summary');
+STEPS.splice(STEPS.indexOf(step('Search'))+1,0,['Help','The ? button lists every shortcut and lets you change them.',()=>$('help')]);
+render();
+})();
+</script>
+<style>
+svg :is([data-plus],[data-end],[data-sb],[data-radd],[data-plus]+text){opacity:0!important;transition:opacity .3s ease!important}
+svg :is([data-plus],[data-end],[data-sb],[data-radd]).nr,svg [data-plus].nr+text,body.handles-on svg :is([data-plus],[data-plus]+text,[data-end],[data-sb],[data-radd]){opacity:1!important}
+svg.instant *{transition:none!important}
+svg path[data-rail],svg path[stroke="#e6e6e6"]{stroke-linecap:round}
+svg path[data-rail]{stroke-width:16px}
+svg [data-end]{r:5px;fill:#fff;stroke:#8a93a6;stroke-width:1.5px}
+svg [stroke^="#39f"],svg path.mrail{stroke:var(--accent)!important}
+svg path.mrail{stroke-opacity:.45}
+svg [fill^="#39f"]{fill:var(--accent)!important}
+svg rect[fill="#39f2"]{fill-opacity:.15}
+.sel>.h{stroke:none!important}
+svg.hl [data-id]{opacity:.15}svg.hl [data-id].on{opacity:1}
+svg [data-id].done{opacity:.4}svg [data-id].done>g,svg [data-id].done>*{filter:hue-rotate(0)}
+.tile{position:relative}.pin{position:absolute;top:2px;right:2px;width:18px;height:18px;opacity:0;cursor:pointer;color:var(--accent);transition:opacity .15s}
+.pin svg{width:14px!important;height:14px!important;fill:none;stroke:currentColor;stroke-width:1.6}
+.tile:hover .pin,.pin:focus,.pin.on{opacity:1}.pin.on svg{fill:currentColor}
+#inv div{cursor:default}
+.chip{position:fixed;z-index:1500;display:flex;align-items:center;gap:8px;padding:5px 6px 5px 12px;border-radius:999px;background:#fff;color:#1d2230;border:1px solid #8885;box-shadow:0 3px 12px #0002;font-size:12px}
+body.dark .chip{background:#252b38;color:#f0f2f7}
+.chip[hidden]{display:none!important}
+.chip button{border:1px solid #8886;background:none;color:inherit;border-radius:999px;padding:2px 9px;cursor:pointer}
+#legend{position:fixed;z-index:2;font-size:11px;padding:6px 8px;border-radius:8px;background:#fffd;color:#1d2230;border:1px solid #8884;max-height:40vh;overflow:auto;transform:translateY(-100%)}
+body.dark #legend{background:#1b202bdd;color:#f0f2f7}
+#legend div{display:flex;gap:6px;align-items:center;padding:1px 0;cursor:default}#legend i{width:9px;height:9px;border-radius:3px}
+body.present :is(.chip,#legend){display:none}@media print{.chip,#legend{display:none!important}}
+</style>
+<svg width="0" height="0" style="position:fixed;left:0;top:0;width:0!important;height:0!important;pointer-events:none;overflow:hidden" aria-hidden="true"><filter id="selo" x="-40%" y="-40%" width="180%" height="180%"><feMorphology in="SourceAlpha" operator="dilate" radius="2" result="d"/><feFlood style="flood-color:var(--accent)"/><feComposite in2="d" operator="in"/><feComposite in2="SourceAlpha" operator="out" result="o"/><feMerge><feMergeNode in="o"/><feMergeNode in="SourceGraphic"/></feMerge></filter></svg>
+<script>
+/* BUG REPORTS: fill in ONE of these. BUG_FORM = a Google Form pre-filled link ending in "entry.123456=" (best). BUG_EMAIL = an address. */
+const BUG_FORM='https://docs.google.com/forms/d/e/1FAIpQLSdgQq0ZACilc425XIroCd3ocYyZFKaJJzR4UOTVZxe8hMBGPA/viewform?usp=pp_url&entry.771544832=',BUG_EMAIL='';
+(()=>{
+const get=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}},set=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const item=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;fileM.append(b);return b};
+const dialog=(t,h)=>{show(t,h,false);return inf};
+// outline that follows each selected item's shape
+const outline=()=>{const ids=new Set(msel);if(sel!=null)ids.add(sel);ids.forEach(id=>{const n=svg.querySelector(`[data-id="${id}"]`);if(!n||n.querySelector(':scope>.olw'))return;const w=document.createElementNS('http://www.w3.org/2000/svg','g');w.setAttribute('class','olw');w.setAttribute('filter','url(#selo)');[...n.children].filter(c=>c.tagName!=='text'&&!c.classList.contains('h')).forEach(c=>w.append(c));n.prepend(w)})};
+// highlight on hover (instrument list and legend)
+const light=name=>{let n=0;svg.querySelectorAll('[data-id]').forEach(g=>{const i=items.find(o=>o.id===+g.dataset.id),on=!!(name&&i&&[i.inst,FULL[i.inst],T[i.type]].includes(name));g.classList.toggle('on',on);n+=on});svg.classList.toggle('hl',n>0)};
+$('inv').addEventListener('mouseover',e=>{const d=e.target.closest('div');light(d&&d!==$('inv')&&d.querySelector('i')?d.textContent.split(':')[0].trim():null)});$('inv').addEventListener('mouseleave',()=>light(null));
+// colour legend
+const legend=document.createElement('div');legend.id='legend';legend.hidden=true;document.body.append(legend);
+const lg=document.createElement('label');lg.innerHTML='<input type="checkbox"> Color legend';([...setM.querySelectorAll(':scope>details.sg')].find(d=>d.querySelector('summary').textContent.trim().startsWith('View'))||setM).append(lg);
+const lgc=lg.firstChild;lgc.checked=!!+get('legend',0);lgc.onchange=()=>{set('legend',+lgc.checked);render()};
+function drawLegend(){legend.hidden=!lgc.checked;if(legend.hidden)return;const l=[...new Set(items.filter(i=>i.type==='chair'&&i.inst).map(i=>i.inst))],h=l.map(k=>`<div data-k="${esc(k)}"><i style="background:${hue(k)}"></i>${esc(FULL[k]||k)}</div>`).join('');if(legend.dataset.h!==h){legend.innerHTML=h;legend.dataset.h=h}const r=svg.parentElement.getBoundingClientRect();legend.style.left=r.left+10+'px';legend.style.top=r.bottom-28+'px'}
+legend.onmouseover=e=>light(e.target.closest('[data-k]')?.dataset.k);legend.onmouseleave=()=>light(null);
+// pinned instruments
+const pins=new Set(JSON.parse(get('pins','[]'))),R=$('right');
+const ico='<svg viewBox="0 0 16 16"><path d="M5 1.5h6l-1 5 2.5 3h-9l2.5-3zM8 9.500v5"/></svg>';
+function decorate(){mo.disconnect();$('pinned')?.remove();const tiles=[...R.querySelectorAll('.tile[data-t]')];
+ const add=b=>{b.querySelector('.pin')?.remove();const on=pins.has(b.dataset.t);b.insertAdjacentHTML('beforeend',`<span class="pin${on?' on':''}" role="button" tabindex="0" title="${on?'Unpin':'Pin'}">${ico}</span>`)};tiles.forEach(add);
+ const mine=tiles.filter(b=>pins.has(b.dataset.t));if(mine.length){const w=document.createElement('div');w.id='pinned';w.innerHTML='<h4>Pinned</h4><div class="grid"></div>';mine.forEach(o=>{const c=o.cloneNode(true);c.onclick=()=>o.click();c.ondragstart=o.ondragstart;w.lastChild.append(c)});R.querySelector('input[type=search],input')?.after(w)}
+ mo.observe(R,{childList:true,subtree:true})}
+const mo=new MutationObserver(decorate);
+R.addEventListener('click',e=>{const pn=e.target.closest('.pin');if(!pn)return;e.stopPropagation();e.preventDefault();const t=pn.closest('.tile').dataset.t;pins.has(t)?pins.delete(t):pins.add(t);set('pins',JSON.stringify([...pins]));decorate()},true);decorate();
+// copy a section into another saved layout
+const P0=panel;panel=()=>{P0();const c=secs()[selSec];if(!c||mr.size)return;R.insertAdjacentHTML('beforeend','<p><button id="cps">Copy section to another layout</button></p>');$('cps').onclick=()=>{const names=Object.keys(store()).filter(n=>n!=='Autosave');if(!names.length)return toast('Save another layout first.');
+ dialog('Copy section to…',names.map(n=>`<button data-n="${esc(n)}">${esc(n)}</button>`).join(' ')).querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{const all=store(),d=all[b.dataset.n],stamp=Date.now()%1e8;
+  const into=t=>{if(!t?.items)return;t.ex=t.ex||{};const sid=stamp,top=Math.max(0,...t.items.map(i=>i.id));(t.ex.sec=t.ex.sec||[]).push({...c,id:sid});items.filter(i=>i.sec===c.id).forEach((i,n)=>t.items.push({...i,id:top+n+1,sec:sid}))};
+  into(d);into(d.ex?.pieces?.[d.ex.pi]?.d);set('layouts',JSON.stringify(all));inf.close();toast('Section copied to '+b.dataset.n)})}};
+// three modes: editor, stage crew, presentation
+let crew=false,wasLock=false,view=true,tab='list',onlyLeft=false,byRow=false,press=null,es=null,back=[];
+const shut=new Set(),E=()=>ex.crew||(ex.crew={done:{},struck:{},flag:{},note:{},who:{}});
+const tick=()=>drawCrew(),todo=()=>items.filter(i=>i.type!=='text'&&!ex.crew?.gone?.[i.id]);
+const what=i=>i.type==='chair'?(FULL[i.inst]||'Chair')+' '+seat(i):(i.label?.trim()||T[i.type]);
+const where=i=>secs().find(q=>q.id===i.sec)?.name||(i.rail>=0?'Row '+(i.rail+1):'Floor');
+const hasStand=i=>i.type==='chair'&&i.stand,keys=i=>hasStand(i)?[String(i.id),'s'+i.id]:[String(i.id)];
+const list=()=>E().done,save=()=>{try{localStorage.setItem('extras',JSON.stringify(ex))}catch(e){}};
+// every change is one small message, so linked devices stay in step
+const code=()=>localStorage.getItem('party')||'';
+const apply=([m,ks,v])=>ks.forEach(k=>{if(v)E()[m][k]=v;else delete E()[m][k]});
+const post=op=>{if(!code())return;fetch('https://ntfy.sh/stagedirector-'+code(),{method:'POST',body:JSON.stringify(op)}).catch(()=>toast('Party mode is offline. That change stayed on this device.'))};
+function change(m,ks,v,keep){if(!ks.length)return;if(!keep){back.push(ks.map(k=>[m,[k],E()[m][k]||0]));if(back.length>40)back.shift()}apply([m,ks,v]);for(let n=0;n<ks.length;n+=150)post([m,ks.slice(n,n+150),v]);save();render()}
+const toggle=ks=>!window.xing&&(ks=ks.filter(k=>!E().gone?.[k.replace('s','')])).length&&change('done',ks,ks.every(k=>list()[k])?0:1);
+const undoCheck=()=>{const u=back.pop();if(!u)return toast('Nothing to undo');u.forEach(o=>{apply(o);post(o)});save();render()};
+function join(c){es?.close();es=null;c=(c||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(!c){localStorage.removeItem('party');return render()}localStorage.setItem('party',c);
+ es=new EventSource('https://ntfy.sh/stagedirector-'+c+'/sse?since=all');es.onmessage=e=>{try{const op=JSON.parse(JSON.parse(e.data).message);if(E()[op[0]]){apply(op);save();render()}}catch(x){}};render()}
+const mode=document.createElement('div');mode.id='modes';mode.innerHTML='<button data-m="edit">Editor</button><button data-m="crew">Stage crew</button><button data-m="show">Presentation</button>';document.body.append(mode);
+// switching modes never moves the camera
+const present0=present;present=on=>{if(on===document.body.classList.contains('present'))return;const v=svg.getAttribute('viewBox'),z={...zm};present0(on);Object.assign(zm,z);svg.setAttribute('viewBox',v)};
+const setCrew=on=>{view=true;if(on===crew)return;crew=window.crewOn=on;if(on){sel=selRail=selSec=null;msel.clear();if(code()&&!es)join(code())}else{es?.close();es=null}document.body.classList.toggle('crew',on);render();panel()};
+mode.onclick=e=>{const m=e.target.dataset.m;if(!m)return;present(m==='show');setCrew(m==='crew')};
+const railB=document.createElement('button');railB.id='crewbtn';railB.innerHTML='<svg viewBox="0 0 24 24" style="width:20px;height:20px;display:block;margin:0 auto 4px" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h14v17H5zM9 2h6v4H9zM8 13l3 3 5-6"/></svg>Stage crew';
+railB.onclick=()=>{if(crew&&!view){view=true;render()}else setCrew(!crew)};$('rail').append(railB);
+$('rail').addEventListener('click',e=>{const b=e.target.closest('button,summary');if(b&&b!==railB)view=false},true);
+const P9=panel;panel=()=>{P9();if(crew)drawCrew()};
+item('Send to stage crew',send);item('Open crew file',openCrew);
+async function send(){const name=($('title').value||'stage').replace(/[^\w -]/g,'')+' crew.json',file=new File([JSON.stringify({crewFile:1,d:state()})],name,{type:'application/json'});
+ try{if(navigator.canShare?.({files:[file]}))return await navigator.share({files:[file],title:name})}catch(e){if(e.name==='AbortError')return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;a.click();toast('Crew file saved. Send it to your crew.')}
+function openCrew(){const f=document.createElement('input');f.type='file';f.accept='.json,application/json';f.onchange=async()=>{try{const j=JSON.parse(await f.files[0].text());if(!j.crewFile)throw 0;if(items.length&&!confirm('Replace what is on the stage with this crew file?'))return;setCrew(false);load(j.d);setCrew(true)}catch(e){alert('That is not a crew file.')}};f.click()}
+const ic=d=>`<svg viewBox="0 0 16 16" style="width:14px;height:14px;display:block" fill="none" stroke="currentColor" stroke-width="1.5"><path d="${d}"/></svg>`,CH=ic('M4 2v7h8M4 9v5M12 9v5'),ST=ic('M3 3h10l-1 4H4zM8 7v6M5 14h6'),FL=ic('M4 15V2h8l-2 3 2 3H4');
+function marks(){const d=list(),tickAt=(x,y)=>`<path d="M${x-6} ${y}l4 5 8-10" fill="none" stroke="#16a34a" stroke-width="3.5" stroke-linecap="round"/>`;
+ for(const i of todo()){const g=svg.querySelector(`[data-id="${i.id}"]`);if(!g)continue;const a=-(((i.rail<0?0:i.auto||0)+i.rot)+flip),st=hasStand(i)?g.querySelector('rect[style*="#777"]'):null;
+  if(d[i.id])[...g.children].forEach(c=>{if(c!==st)c.style.opacity=.28});if(st&&d['s'+i.id])st.style.opacity=.15;
+  let h='';if(d[i.id])h+=`<g transform="rotate(${a})">${tickAt(0,0)}</g>`;if(st&&d['s'+i.id])h+=`<g transform="translate(0 19) rotate(${a}) scale(.6)">${tickAt(0,0)}</g>`;
+  if(E().flag[i.id])h+=`<text x="12" y="-10" style="font-size:16px;fill:#dc2626">⚑<title>${esc(E().flag[i.id])}</title></text>`;g.insertAdjacentHTML('beforeend',h)}
+ secs().forEach((q,n)=>{const k=todo().filter(i=>i.sec===q.id).flatMap(keys);if(k.length&&k.every(x=>d[x]))svg.querySelector(`path[data-sec="${n}"]`)?.setAttribute('fill','#16a34a22')})}
+function changeover(){const l=ex.pieces;if(!l||l.length<2)return '<p>Add a second piece to see what moves between them.</p>';
+ let h='';for(let n=1;n<l.length;n++){const at=k=>k===ex.pi?items:l[k].d.items,a=at(n-1),b=at(n),nm=i=>esc(i.type==='chair'?(FULL[i.inst]||'Chair')+' chair':T[i.type]),
+  rows=[...b.filter(i=>!a.some(o=>o.id===i.id)).map(i=>'Bring on: '+nm(i)),...a.filter(i=>!b.some(o=>o.id===i.id)).map(i=>'Take off: '+nm(i)),...b.filter(i=>a.some(o=>o.id===i.id&&Math.hypot(o.x-i.x,o.y-i.y)>8)).map(i=>'Move: '+nm(i))];
+  h+=`<h4>${esc(l[n-1].name)} to ${esc(l[n].name)}</h4>${rows.map(r=>`<div class="row">${r}</div>`).join('')||'<p>No moves.</p>'}`}return h}
+function drawCrew(){document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===(document.body.classList.contains('present')?'show':crew?'crew':'edit')));
+ if(!crew)return;svg.querySelectorAll('[data-mark]').forEach(n=>n.remove());if(!svg.querySelector('[data-marked]')){marks();svg.firstElementChild?.setAttribute('data-marked','')}
+ const R=$('right');if(!view||document.body.classList.contains('present')||(R.contains(document.activeElement)&&/TEXTAREA|INPUT/.test(document.activeElement.tagName)&&document.activeElement.type!=='checkbox'))return;
+ const d=list(),all=todo(),cnt={Chairs:[0,0],Stools:[0,0],'Music stands':[0,0],Percussion:[0,0],'Other equipment':[0,0]},add=(k,x)=>{cnt[k][1]++;if(d[x])cnt[k][0]++};
+ for(const i of all){if(i.type==='chair'){if(can(i)){if(i.stool!==false)add('Stools',i.id)}else if(!i.stance||i.stance==='sit')add('Chairs',i.id);else add('Other equipment',i.id);if(i.stand)add('Music stands','s'+i.id)}else add(i.type==='stand'?'Music stands':['piano','upright','harp','mic','vocal','amp'].includes(i.type)?'Other equipment':'Percussion',i.id)}
+ const [n,m]=Object.values(cnt).reduce((s,c)=>[s[0]+c[0],s[1]+c[1]],[0,0]),groups={};for(const i of [...all].sort((a,b)=>byRow?(a.rail<0?99:a.rail)-(b.rail<0?99:b.rail)||a.x-b.x:0)){const k=byRow?(i.rail>=0?'Row '+(i.rail+1):'Floor'):where(i);(groups[k]=groups[k]||[]).push(i)}
+ const chip=(k,icon,t)=>`<button class="chip_${d[k]?' on':''}" data-k="${k}" title="${t}">${icon}</button>`;
+ const rows=()=>Object.entries(groups).map(([g,l])=>{const ks=l.flatMap(keys),got=ks.filter(k=>d[k]).length;if(onlyLeft&&got===ks.length)return '';
+  return `<details data-g="${esc(g)}" ${shut.has(g)?'open':''}><summary><input type="checkbox" data-all="${esc(g)}" ${got===ks.length?'checked':''}><b>${esc(g)}</b><small>${got}/${ks.length}</small></summary>
+  <input class="who" data-who="${esc(g)}" placeholder="Crew member" value="${esc(E().who[g]||'')}">${l.filter(i=>!onlyLeft||!keys(i).every(k=>d[k])).map(i=>`<div class="row"><span data-both="${i.id}" class="${keys(i).every(k=>d[k])?'got':''}">${esc(what(i))}${E().flag[i.id]?`<em>${esc(E().flag[i.id])}</em>`:''}</span><button class="flag${E().flag[i.id]?' on':''}" data-f="${i.id}" title="Report a problem">${FL}</button>${chip(String(i.id),i.type==='chair'?CH:ic('M3 8l3 4 7-8'),i.type==='chair'?'Chair':'Placed')}${hasStand(i)?chip('s'+i.id,ST,'Stand'):'<i></i>'}</div>`).join('')}
+  <textarea data-note="${esc(g)}" rows="1" placeholder="Note">${esc(E().note[g]||'')}</textarea></details>`}).join('');
+ const y=R.scrollTop;R.innerHTML=`<div id="cw"><h3>Stage setup</h3><div class="seg"><button data-tab="list" class="${tab==='list'?'on':''}">Checklist</button><button data-tab="move" class="${tab==='move'?'on':''}">Changeover</button></div>`+(tab==='move'?changeover():
+ `<div class="seg"><button data-sort="sec" class="${byRow?'':'on'}">By section</button><button data-sort="row" class="${byRow?'on':''}">By row</button></div><progress max="${m||1}" value="${n}"></progress><p><b>${n}/${m}</b> placed</p>
+ <div class="tot">${Object.entries(cnt).filter(([,c])=>c[1]).map(([k,c])=>`<div><b>${c[0]}/${c[1]}</b>${k}</div>`).join('')}</div>
+ <p><button id="cu">Undo check</button> <button id="ca">Check all</button> <button id="cn">Clear</button></p><label><input type="checkbox" id="cl" ${onlyLeft?'checked':''}> Show only what is left</label>${rows()}
+ <h4>General notes</h4><textarea data-note="_all" rows="2" placeholder="Doors, timing, who does what">${esc(E().note._all||'')}</textarea>
+ <h4>Party mode</h4>${code()?`<p>Linked with code <b>${esc(code())}</b></p><button id="pl">Leave party</button>`:`<p><small>Links checks and notes across devices through the free ntfy.sh service. Anyone with the code can see them.</small></p><input id="pc" placeholder="Party code"> <button id="pj">Join</button> <button id="pn">Start new</button>`}
+ <p><button id="cs">Send progress</button> <button id="co">Open crew file</button></p>`)+'</div>';R.scrollTop=y;
+ const grow=t=>{t.style.height='auto';t.style.height=t.scrollHeight+2+'px'};R.querySelectorAll('textarea').forEach(t=>{grow(t);t.oninput=()=>{grow(t);E().note[t.dataset.note]=t.value;save()};t.onchange=()=>change('note',[t.dataset.note],t.value,true)});
+ R.querySelectorAll('[data-who]').forEach(t=>t.onchange=()=>change('who',[t.dataset.who],t.value,true));
+ R.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>toggle([b.dataset.k]));R.querySelectorAll('[data-both]').forEach(b=>b.onclick=()=>toggle(keys(all.find(i=>i.id==b.dataset.both))));
+ R.querySelectorAll('[data-all]').forEach(c=>c.onclick=e=>{e.stopPropagation();toggle(groups[c.dataset.all].flatMap(keys))});
+ R.querySelectorAll('details[data-g]').forEach(x=>x.ontoggle=()=>x.open?shut.add(x.dataset.g):shut.delete(x.dataset.g));
+ R.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{const t=prompt('What is the problem? Leave empty to clear it.',E().flag[b.dataset.f]||'');if(t!==null)change('flag',[b.dataset.f],t,true)});
+ R.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});R.querySelectorAll('[data-sort]').forEach(b=>b.onclick=()=>{byRow=b.dataset.sort==='row';render()});
+ const on=(id,f)=>{const b=$(id);if(b)b.onclick=f};on('cu',undoCheck);on('ca',()=>toggle(all.flatMap(keys).filter(k=>!d[k])));on('cn',()=>change('done',Object.keys(d),0));
+ on('pj',()=>join($('pc').value));on('pn',()=>join(Math.random().toString(36).slice(2,10)));on('pl',()=>join(''));on('cs',send);on('co',openCrew);const l=$('cl');if(l)l.onchange=()=>{onlyLeft=l.checked;render()}}
+// tap a chair, stand or section to check it; dragging still moves the view
+addEventListener('pointerdown',e=>{press=crew&&e.button===0&&svg.contains(e.target)?{t:e.target,x:e.clientX,y:e.clientY}:null},true);
+addEventListener('pointerup',e=>{if(!press||Math.hypot(e.clientX-press.x,e.clientY-press.y)>8)return;const t=press.t,g=t.closest('[data-id]'),q=t.dataset.sec;press=null;
+ if(g){const i=items.find(o=>o.id===+g.dataset.id);if(i)toggle(hasStand(i)&&t.matches('rect[style*="#777"]')?['s'+i.id]:keys(i))}else if(q!==undefined)toggle(todo().filter(i=>i.sec===secs()[q].id).flatMap(keys))},true);
+addEventListener('dblclick',e=>{if(crew&&svg.contains(e.target))e.stopPropagation()},true);
+// match selected rows to the first one selected (same as double-clicking a rail end)
+addEventListener('keydown',e=>{if(!e.shiftKey||e.ctrlKey||e.metaKey||e.key.toLowerCase()!=='m'||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||(ex.lock||window.crewOn)||mr.size<2)return;e.preventDefault();e.stopPropagation();const w=spread[[...mr][0]];mr.forEach(k=>spread[k]=w);render();panel();toast('Rows matched')},true);
+new MutationObserver(()=>drawCrew()).observe(document.body,{attributes:true,attributeFilter:['class']});
+// double-click a rail end: match every selected rail to it
+let last={r:null,t:0};
+addEventListener('pointerdown',e=>{const r=e.target.dataset?.end;if(r===undefined||e.button!==0||(ex.lock||window.crewOn))return;const now=Date.now();if(last.r===r&&now-last.t<400&&mr.size){e.stopPropagation();e.preventDefault();mr.forEach(k=>spread[k]=spread[+r]);render();panel()}last={r,t:now}},true);
+// report a bug
+const bug=document.createElement('button');bug.textContent='Report a bug';setM.append(bug);
+bug.onclick=()=>{dialog('Report a bug','<p>What happened, and what were you doing?</p><textarea id="bt" rows="5" style="width:100%"></textarea><p><button id="bs">Send report</button></p>');$('bs').onclick=()=>{const t=`${$('bt').value}\n\nVersion ${RELEASES[0].v}\n${navigator.userAgent}`;
+ if(BUG_FORM)window.open(BUG_FORM+encodeURIComponent(t));else if(BUG_EMAIL)location.href=`mailto:${BUG_EMAIL}?subject=Stage%20app%20bug&body=${encodeURIComponent(t)}`;else{navigator.clipboard?.writeText(t);toast('Report copied. Paste it in a message to the app’s creator.')}inf.close()}};
+const R1=render;render=()=>{R1();outline();drawLegend();tick();};
+// smoother dragging: at most one update per screen frame
+const mv=svg.onpointermove,up=svg.onpointerup;let ev=null,raf=0;const flush=()=>{cancelAnimationFrame(raf);raf=0;if(ev){const e=ev;ev=null;mv.call(svg,e)}};
+svg.onpointermove=e=>{if(!drag)return mv.call(svg,e);ev=e;raf=raf||requestAnimationFrame(flush)};
+svg.onpointerup=svg.onpointercancel=e=>{flush();up.call(svg,e);render()};
+render();
+})();
+</script>
+<style>
+input[type=checkbox]{appearance:none;-webkit-appearance:none;width:17px;height:17px;flex:none;margin:0 6px 0 0;border-radius:5px;border:1.5px solid #b9c0cc;background:#e9ebef;vertical-align:-3px;display:inline-grid;place-content:center;cursor:pointer;padding:0}
+body.dark input[type=checkbox]{background:#343c4d!important;border-color:#5b657c}input[type=checkbox]:checked,body.dark input[type=checkbox]:checked{background:var(--accent)!important;border-color:var(--accent)}
+input[type=checkbox]:checked::after{content:'';width:4px;height:8px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px)}
+body:not(.dark) .menu details.sg>summary{background:#e9ebef!important;border-radius:8px!important;padding:7px 10px!important}
+#keys [data-add-key]{display:none}
+#modes{position:fixed;left:50%;bottom:58px;transform:translateX(-50%);z-index:26;display:flex;gap:2px;padding:3px;border-radius:999px;background:#fff;box-shadow:0 2px 10px #0002}body.dark #modes{background:#252b38}
+#modes button{border:0;background:none;color:inherit;border-radius:999px;padding:5px 12px;font-size:12px}#modes button.on{background:var(--accent)!important;color:#fff!important}body.present #modes{opacity:.35}body.present #modes:hover{opacity:1}
+#crewside{display:none;width:290px;overflow:auto;padding:12px;box-sizing:border-box;border-left:1px solid #8884}body.crew #crewside{display:block}body.present #crewside{display:none}
+body.crew [data-add],body.crew #addmenu,body.crew #stand,body.crew #lockb{display:none!important}
+body.crew header button:not(#help,#undo):is([title*="Duplicate"],[title*="section" i]){display:none}
+#crewside progress{width:100%;accent-color:#16a34a}#crewside .tot{display:grid;grid-template-columns:1fr 1fr;gap:6px}#crewside .tot div{border:1px solid #8884;border-radius:10px;padding:8px;font-size:11px}#crewside .tot b{display:block;font-size:22px}
+#crewside section{margin:14px 0}#crewside label{display:flex;align-items:center;padding:5px 0;cursor:pointer}#crewside .gh{border-bottom:1px solid #8884;gap:4px}#crewside textarea{width:100%;box-sizing:border-box;border-radius:10px;padding:6px;font:inherit;border:1px solid #8886;background:transparent;color:inherit}
+@media(max-width:800px){body.crew #wrap{flex-direction:column}body.crew #rail{flex-direction:row;width:auto;overflow-x:auto}body.crew #wrap main{flex:none;height:46vh}body.crew #right{width:100%!important;flex:1;border:0}body.crew header{overflow-x:auto}#modes{bottom:auto;top:62px}}
+@media print{#modes,#crewside{display:none!important}}
+</style><style>
+#modes,body.present #modes{opacity:.35;transition:opacity .2s}#modes:hover,body.present #modes:hover{opacity:1}
+body.crew.locked aside{pointer-events:auto!important;opacity:1!important}
+#cw .seg{display:flex;margin-bottom:8px}#cw .seg button{flex:1}#cw progress{width:100%;accent-color:#16a34a}
+#cw .tot{display:grid;grid-template-columns:1fr 1fr;gap:6px}#cw .tot div{border:1px solid #8884;border-radius:10px;padding:7px 9px;font-size:11px}#cw .tot b{display:block;font-size:19px}
+body.crew #right #cw details>summary{gap:8px}#cw summary small{margin-left:auto}
+#cw .row{display:flex;align-items:center;gap:5px;padding:4px 0;border-bottom:1px solid #8882}#cw .row span{flex:1;cursor:pointer}#cw .row span.got{opacity:.45;text-decoration:line-through}#cw .row em{display:block;font-size:11px;color:#dc2626}
+#cw .row button,#cw .row i{width:28px;height:28px;padding:0;display:grid;place-items:center;flex:none}html body #cw .row button.chip_.on{color:#16a34a!important;border-color:#16a34a!important}#cw .row .flag{border-color:transparent!important;opacity:.5}#cw .row .flag.on{color:#dc2626!important;opacity:1}
+html body #cw textarea,html body.dark #cw textarea,html body #cw textarea:focus{width:100%;box-sizing:border-box;overflow:hidden;resize:none;border:1px solid #8886!important;border-radius:10px;padding:7px;font:inherit;background:transparent!important;color:inherit!important;margin-top:6px}
+#cw input.who,#cw #pc{box-sizing:border-box;border-radius:10px;padding:5px 9px}#cw input.who{width:100%;margin:4px 0}
+</style><script>
+try{if(!localStorage.getItem('unstuck1')){localStorage.setItem('unstuck1','1');if(ex.lock){ex.lock=false;render();panel()}}}catch(e){}
+</script>
+<script>
+// clear out stands that are stacked on top of each other in one spot
+function dropStandPiles(){const at={};for(const i of items)if(i.type==='stand'&&i.rail>=0)(at[Math.round(i.x/4)+','+Math.round(i.y/4)]=at[Math.round(i.x/4)+','+Math.round(i.y/4)]||[]).push(i);
+ const junk=new Set(Object.values(at).filter(l=>l.length>1).flat());if(!junk.size)return;items=items.filter(i=>!junk.has(i));render();panel()}
+{const start_=start,load_=load;start=function(...a){const r=start_.apply(this,a);dropStandPiles();return r};load=function(...a){const r=load_.apply(this,a);dropStandPiles();return r}}
+dropStandPiles();
+</script>
+<style>
+@keyframes shk{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}.shk{animation:shk .4s;outline:2px solid #dc2626!important}
+#full{position:fixed;z-index:1600;color:#dc2626;font:800 22px sans-serif;pointer-events:none}
+#alld{position:fixed;z-index:25;left:50%;top:110px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:#fff;color:#14532d;border:2px solid #16a34a;border-radius:999px;padding:10px 24px 10px 12px;font:700 18px sans-serif;box-shadow:0 8px 28px #0003;pointer-events:none}#alld b{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#16a34a;color:#fff;font-size:28px}
+#xm{position:fixed;z-index:26;left:50%;top:66px;transform:translateX(-50%);border-radius:999px;padding:6px 14px;border:1px solid #dc2626;background:#fff;color:#b91c1c;display:none}#xm.on{background:#dc2626;color:#fff}body.crew #xm{display:block}
+@media print{#alld,#xm,#full{display:none!important}}
+</style>
+<script>
+(()=>{
+const busy=()=>ex.lock||window.crewOn,deg=a=>a*180/Math.PI,gearI=i=>i&&SNAP(i),redraw=()=>{render();panel()};
+// rails: room for everyone, evenly spaced, and a clear "full" signal
+const onRow=r=>items.filter(i=>i.type==='chair'&&i.rail===r).length,capOf=r=>Math.floor(210*Math.PI/180*radii(r)[0]/32),need=r=>Math.min(210,deg(onRow(r)*32/radii(r)[0]));
+const L0=layout;layout=()=>{for(const s of secs()){const w=Math.min(210,s.a1-s.a0);s.a0=Math.max(-105,Math.min(105-w,s.a0));s.a1=s.a0+w;s.r1=Math.min(s.r1,N-1);s.r0=Math.max(0,Math.min(s.r0,s.r1))}
+ for(let r=0;r<N;r++)if(spread[r]<need(r))spread[r]=need(r);L0()};
+function full(el){el=el||header('+ Chair');el.classList.add('shk');const b=el.getBoundingClientRect(),x=document.createElement('div');x.id='full';x.textContent='✕';x.style.left=b.right-6+'px';x.style.top=b.top-8+'px';document.body.append(x);setTimeout(()=>{x.remove();el.classList.remove('shk')},700);toast('That row is full')}
+const target=()=>{const c=cur(),s=secs()[selSec];return c&&c.rail>=0?c.rail:s?s.r0:selRail??0};
+addEventListener('click',e=>{const b=e.target.closest?.('button'),p=e.target.closest?.('[data-plus]'),chairB=b&&b.textContent.trim()==='+ Chair';if(!chairB&&!p)return;const r=p?+p.dataset.plus.split(',')[0]:target();
+ if(onRow(r)>=capOf(r)){e.stopImmediatePropagation();e.preventDefault();full(chairB?b:null)}else setTimeout(()=>{items.forEach(i=>{if(i.rail===r)i.off=0});render()})},true);
+const secB=header('+ Section'),sec0=secB.onclick;secB.onclick=e=>{const c=cur(),r=selRail??(c&&c.rail>=0?c.rail:null);if(r===null)return sec0.call(secB,e);const at=spot(30,0,-15,r);if(!at)return full(secB);
+ secs().push({id:Date.now(),name:'Section '+(secs().length+1),shape:'pie',inst:'',...at});selSec=secs().length-1;sel=selRail=null;msel.clear();redraw()};
+// pushed sections hop to the other side of the one you are moving
+const push0=push;push=function(s,back,d=0){const g=good[s.id];if(back||d||!g||Math.abs((g.a1-g.a0)-(s.a1-s.a0))>.5)return push0(s,back,d);
+ for(const o of secs()){if(o===s||!touch(s,o))continue;const w=o.a1-o.a0;o.a0=s.a0<g.a0?s.a1:s.a0-w;o.a1=o.a0+w;if(o.a0<-105||o.a1>105)return false;if(!push0(o,back,1))return false}return true};
+// drop into a gap: take its exact width
+function fitGap(s){const m=(s.a0+s.a1)/2,w=s.a1-s.a0,o=secs().filter(o=>o!==s&&o.r0<=s.r1&&o.r1>=s.r0);if(!o.some(o=>o.a0<s.a1&&o.a1>s.a0))return;
+ const lo=Math.max(-105,...o.filter(o=>o.a1<=m).map(o=>o.a1)),hi=Math.min(105,...o.filter(o=>o.a0>=m).map(o=>o.a0));if(o.some(o=>o.a0<m&&o.a1>m)||hi-lo<w*.45)return;
+ if(hi-lo<=w*1.35){s.a0=lo;s.a1=hi}else{s.a0=Math.max(lo,Math.min(hi-w,s.a0));s.a1=s.a0+w}}
+// own dragging for rail ends, several sections and instruments
+let D=null;const stop=e=>{e.stopImmediatePropagation();e.preventDefault()};
+addEventListener('pointerdown',e=>{if(e.button!==0||busy()||!svg.contains(e.target)||e.ctrlKey||e.metaKey)return;const t=e.target,p=point(e),h=t.closest('[data-id]'),i=h&&items.find(o=>o.id===+h.dataset.id);
+ if(t.dataset.end!==undefined&&mr.size<2){D={end:+t.dataset.end};return stop(e)}
+ if(!h&&t.dataset.sec!==undefined&&msec.size>1&&msec.has(secs()[t.dataset.sec].id)){D={secs:secs().filter(s=>msec.has(s.id)).map(s=>({s,a0:s.a0,a1:s.a1,r0:s.r0,r1:s.r1,on:items.filter(i=>i.sec===s.id&&i.rail>=0).map(i=>[i,i.rail])})),from:angle(p),rr:near(p).r};return stop(e)}
+ if(gearI(i)){const sh=e.shiftKey,ids=msel.has(i.id)&&msel.size>1?[...msel]:sh&&i.grp?items.filter(o=>o.grp===i.grp).map(o=>o.id):[i.id];
+  D={gear:items.filter(o=>ids.includes(o.id)&&gearI(o)).map(o=>({o,x:o.x,y:o.y})),i,p,x:e.clientX,y:e.clientY};return stop(e)}},true);
+addEventListener('pointermove',e=>{if(!D)return;stop(e);const p=point(e);
+ if(D.end!==undefined){const r=D.end,R0=radii(r)[0],gear=items.filter(i=>i.ride&&i.ride.r===r&&SNAP(i)),room=gear.reduce((a,i)=>a+width(i)+8,0),half0=spread[r]/2;
+  spread[r]=Math.max(need(r),Math.min(210,deg(room/R0)),20,Math.min(210,2*Math.abs(angle(p))));const half=spread[r]/2;
+  for(const s of secs())if(s.r0<=r&&s.r1>=r){const w=Math.min(s.a1-s.a0,spread[r]);if(s.a1>half){s.a1=half;s.a0=half-w}if(s.a0<-half){s.a0=-half;s.a1=w-half}delete good[s.id]}
+  for(const i of gear){i.ride.t*=half/half0;const m=Math.max(0,half*Math.PI/180-width(i)/2/R0);i.ride.t=Math.max(-m,Math.min(m,i.ride.t));Object.assign(i,P(r,i.ride.t))}separate([])}
+ else if(D.secs){let d=angle(p)-D.from,dr=near(p).r-D.rr;d=Math.max(...D.secs.map(v=>-105-v.a0),Math.min(d,...D.secs.map(v=>105-v.a1)));dr=Math.max(...D.secs.map(v=>-v.r0),Math.min(dr,...D.secs.map(v=>N-1-v.r1)));
+  for(const v of D.secs){Object.assign(v.s,{a0:v.a0+d,a1:v.a1+d,r0:v.r0+dr,r1:v.r1+dr});v.on.forEach(([i,r])=>i.rail=r+dr);delete good[v.s.id]}}
+ else{if(!D.moved&&Math.hypot(e.clientX-D.x,e.clientY-D.y)<6)return;D.moved=true;const dx=p.x-D.p.x,dy=p.y-D.p.y,m=D.gear.find(g=>g.o===D.i)||D.gear[0],n=near({x:m.x+dx,y:m.y+dy}),n0=near(m),snapped=n.d<45;
+  for(const g of D.gear){if(snapped){const o=near(g);g.o.ride={r:Math.max(0,Math.min(N-1,o.r+n.r-n0.r)),t:o.t+n.t-n0.t};Object.assign(g.o,P(g.o.ride.r,g.o.ride.t))}else{delete g.o.ride;g.o.x=g.x+dx;g.o.y=g.y+dy}}}
+ render()},true);
+addEventListener('pointerup',e=>{if(!D)return;stop(e);const d=D;D=null;if(d.gear&&d.moved)separate(d.gear.map(g=>g.o));if(d.i&&!d.moved){if(e.shiftKey){msel.add(d.i.id);if(sel)msel.add(sel);sel=null}else{sel=d.i.id;msel.clear()}selSec=selRail=null}redraw()},true);
+// single section drag: others wait until you let go
+let held=null;const down=svg.onpointerdown;svg.onpointerdown=e=>{down(e);held=drag&&drag.mine==='area'?{s:drag.s,g:good[drag.s.id]&&{...good[drag.s.id]}}:null};
+const L1=layout;layout=()=>{if(drag&&drag.mine==='area')for(const k in good)delete good[k];L1()};
+const up=svg.onpointerup;svg.onpointerup=svg.onpointercancel=e=>{const h=held;held=null;up(e);if(h){fitGap(h.s);if(h.g)good[h.s.id]=h.g;redraw()}};
+// percussion groups and duplicate-beside
+const P0=panel;panel=()=>{P0();const l=picked().filter(gearI);if(!l.length||window.crewOn)return;const grouped=l.some(i=>i.grp);if(l.length<2&&!grouped)return;
+ $('right').insertAdjacentHTML('beforeend',`<p>${l.length>1?'<button id="gp">Group</button>':''}${grouped?'<button id="ug">Ungroup</button>':''}</p><p><small>Shift + drag moves a whole group.</small></p>`);
+ if($('gp'))$('gp').onclick=()=>{const g=Date.now();l.forEach(i=>i.grp=g);huddle(l);separate(l);redraw()};if($('ug'))$('ug').onclick=()=>{l.forEach(i=>delete i.grp);redraw()}};
+function dupGear(){const l=picked();if(!l.length||!l.every(gearI)||busy())return false;const g=l.length>1?Date.now():0,made=l.map(i=>{const n={...JSON.parse(JSON.stringify(i)),id:nid++};if(g)n.grp=g;else delete n.grp;
+  if(n.ride)n.ride.t+=(width(i)+16)/radii(n.ride.r)[0]*(l.length>1?l.length:1);else n.x+=width(i)+20;if(n.ride)Object.assign(n,P(n.ride.r,n.ride.t));items.push(n);return n});
+ separate(made);msel=new Set(made.length>1?made.map(n=>n.id):[]);sel=made.length>1?null:made[0].id;redraw();return true}
+const dB=header('Duplicate'),d0=dB.onclick;dB.onclick=e=>{if(!dupGear())d0.call(dB,e)};
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&!/INPUT|TEXTAREA/.test(e.target.tagName)&&dupGear())stop(e)},true);
+// save keeps one file; save as makes a new one
+const write=n=>{ex.file=n;const s=store();s[n]=JSON.parse(JSON.stringify(state()));try{localStorage.setItem('layouts',JSON.stringify(s));toast('Saved as '+n)}catch(e){toast('Could not save')}};
+const mySave=()=>write(ex.file||$('title').value||'Untitled');
+function saveAs(){const s=store(),base=$('title').value||'Untitled';let n=base,k=2;while(s[n])n=`${base} (${k++})`;const name=prompt('Save as',n)?.trim();if(!name||(s[name]&&!confirm(`“${name}” already exists. Replace it?`)))return;$('title').value=name;write(name)}
+document.querySelectorAll('button').forEach(b=>{const t=b.textContent.trim().toLowerCase();if(t==='save')b.onclick=mySave;if(t.startsWith('save as')&&!t.includes('template'))b.onclick=saveAs});RUN.save[2]=mySave;
+const st=start;start=function(...a){const r=st.apply(this,a);delete ex.file;return r};
+// wind ensemble: woodwinds count left to right, brass from the middle out
+const seat0=seat;seat=i=>{const ww=i.inst&&SEC.Woodwinds.includes(i.inst),br=i.inst&&SEC.Brass.includes(i.inst);if(ex.ens!=='Wind ensemble'||!(ww||br))return seat0(i);
+ const g=items.filter(o=>o.type==='chair'&&o.inst&&part(o.inst)===part(i.inst));if(g.some(isP)||(i.seat&&!isP(i)))return seat0(i);
+ g.sort((a,b)=>AUX.includes(a.inst)-AUX.includes(b.inst)||a.rail-b.rail||(ww?a.x-b.x:Math.abs(a.x-CX)-Math.abs(b.x-CX)));const n=g.findIndex(o=>o.id===i.id);return n?n+1:ex.first==='1'||i.inst==='Cb. Cl'?1:'P'};
+// stage crew: check a row, cross out a player, and a finished badge
+const C=()=>{ex.crew=ex.crew||{done:{},struck:{},flag:{},note:{},who:{}};ex.crew.gone=ex.crew.gone||{};return ex.crew},keys=i=>i.type==='chair'&&i.stand?[String(i.id),'s'+i.id]:[String(i.id)];
+const xm=document.createElement('button');xm.id='xm';xm.textContent='✕ Cross out a player';document.body.append(xm);let xing=false,press=null;
+xm.onclick=()=>{xing=window.xing=!xing;xm.classList.toggle('on',xing);xm.textContent=xing?'Tap a chair to cross out or restore':'✕ Cross out a player'};
+addEventListener('pointerdown',e=>{press=window.crewOn&&svg.contains(e.target)?{t:e.target,x:e.clientX,y:e.clientY,p:point(e)}:null},true);
+addEventListener('crewtap',({detail:e})=>press={t:e.target,x:e.clientX,y:e.clientY,p:point(e)});
+addEventListener('pointerup',e=>{if(!press||Math.hypot(e.clientX-press.x,e.clientY-press.y)>8)return;const {t,p}=press;press=null;const h=t.closest('[data-id]'),i=h&&items.find(o=>o.id===+h.dataset.id),c=C();
+ if(window.xing){if(i&&i.type==='chair'){const off=!c.gone[i.id];if(off)c.gone[i.id]=1;else delete c.gone[i.id];keys(i).forEach(k=>delete c.done[k]);redraw()}return}
+ if(t.dataset.rail!==undefined){const s=secAt(near(p)),l=items.filter(o=>o.type!=='text'&&!c.gone[o.id]&&(s?o.sec===s.id:o.type==='chair'&&!o.sec&&o.rail===+t.dataset.rail)),k=l.flatMap(keys),all=k.every(k=>c.done[k]);k.forEach(k=>all?delete c.done[k]:c.done[k]=1);redraw()}},true);
+// the closed-up rows are drawn only in stage crew; the layout itself never changes
+function crewView(){$('alld')?.remove();if(!window.crewOn||document.body.classList.contains('present'))return;const c=C(),rows={},el=i=>svg.querySelector(`[data-id="${i.id}"]`),th=i=>deg(Math.atan2(i.x-CX,CY-i.y)),turn=(n,t)=>n.setAttribute('transform',t+' '+(n.getAttribute('transform')||''));
+ for(const i of items)if(i.type==='chair'&&i.rail>=0)(rows[i.rail+'|'+(i.sec||'')]=rows[i.rail+'|'+(i.sec||'')]||[]).push(i);
+ for(const l of Object.values(rows)){if(!l.some(i=>c.gone[i.id]))continue;l.sort((a,b)=>th(a)-th(b));const lo=th(l[0]),hi=th(l[l.length-1]),stay=l.filter(i=>!c.gone[i.id]);
+  stay.forEach((i,n)=>{const to=stay.length>1?lo+(hi-lo)*n/(stay.length-1):(lo+hi)/2,g=el(i);if(g&&!g.dataset.cv){g.dataset.cv=1;turn(g,`rotate(${to-th(i)} ${CX} ${CY})`)}})}
+ for(const i of items){const g=c.gone[i.id]&&el(i);if(!g||g.dataset.cv)continue;g.dataset.cv=1;const d=Math.hypot(i.x-CX,i.y-CY)||1;g.insertAdjacentHTML('beforeend','<path d="M-12-12L12 12M12-12L-12 12" stroke="#dc2626" stroke-width="4" stroke-linecap="round"/>');turn(g,`translate(${(i.x-CX)/d*36} ${(i.y-CY)/d*36})`);g.style.opacity=.55}
+ const all=items.filter(i=>i.type!=='text'&&!c.gone[i.id]).flatMap(keys);if(all.length&&all.every(k=>c.done[k]))document.body.insertAdjacentHTML('beforeend','<div id="alld"><b>✓</b>Stage complete</div>')}
+// faint dotted link marks a group
+const R0=render;render=()=>{R0();const by={};items.forEach(i=>{if(i.grp)(by[i.grp]=by[i.grp]||[]).push(i)});let h='';for(const l of Object.values(by))if(l.length>1){l.sort((a,b)=>a.x-b.x);h+=`<path d="M${l.map(i=>i.x+' '+(i.y+20)).join('L')}" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="1 5" stroke-linecap="round" style="pointer-events:none"/>`+l.map(i=>`<circle cx="${i.x}" cy="${i.y+20}" r="2.5" fill="var(--accent)" style="pointer-events:none"/>`).join('')}
+ svg.firstElementChild?.insertAdjacentHTML('beforeend',h);crewView()};
+new MutationObserver(()=>{if(!!$('alld')!==!!window.crewOn)requestAnimationFrame(crewView)}).observe(document.body,{attributes:true,attributeFilter:['class']});
+redraw();
+})();
+</script>
+<style>
+#xm{background:#fff;color:#1d2230;border:1px solid #8886;box-shadow:0 2px 10px #0002;font-size:12px}body.dark #xm{background:#252b38;color:#f0f2f7}html body #xm.on{background:var(--accent);border-color:var(--accent);color:#fff}
+#alld{background:#fff;color:#1d2230;border:1px solid #8884;border-radius:14px;padding:12px 22px 12px 14px;font-size:15px;font-weight:600;box-shadow:0 10px 30px #0002}#alld b{width:30px;height:30px;font-size:18px}body.dark #alld{background:#1b202b;color:#f0f2f7}
+</style>
+<script>
+// keep instruments from sitting on each other
+function separate(first){const g=items.filter(SNAP),fixed=new Set(first);for(let pass=0;pass<40;pass++){let hit=false;
+ for(const a of g)for(const b of g){if(a===b||(fixed.has(b)&&!fixed.has(a))||(!fixed.has(a)&&!fixed.has(b)&&a.id>b.id))continue;const min=(width(a)+width(b))/2+(a.grp&&a.grp===b.grp?2:10),d=Math.hypot(a.x-b.x,a.y-b.y);if(d>=min-.5)continue;
+  const o=fixed.has(a)?b:a,f=o===a?b:a;hit=true;if(o.ride){const R0=radii(o.ride.r)[0];o.ride.t+=(o.ride.t>=Math.atan2(f.x-CX,CY-f.y)?1:-1)*(min-d+1)/R0;Object.assign(o,P(o.ride.r,o.ride.t))}else{const L=d||1;o.x+=(d?(o.x-f.x)/L:1)*(min-d+1);o.y+=(d?(o.y-f.y)/L:0)*(min-d+1)}}
+ if(!hit)break}}
+function huddle(l){l.sort((a,b)=>a.x-b.x);const m=l[Math.floor(l.length/2)],on=m.ride;let x=l.reduce((a,i)=>a+i.x,0)/l.length,w=l.reduce((a,i)=>a+width(i)+2,0);
+ if(on){const R0=radii(on.r)[0];let t=l.reduce((a,i)=>a+Math.atan2(i.x-CX,CY-i.y),0)/l.length-w/2/R0;for(const i of l){t+=(width(i)+2)/2/R0;i.ride={r:on.r,t};Object.assign(i,P(on.r,t));t+=(width(i)+2)/2/R0}}
+ else{x-=w/2;for(const i of l){x+=(width(i)+2)/2;i.x=x;i.y=m.y;x+=(width(i)+2)/2}}}
+(()=>{
+// full row: the small + buttons shake too
+addEventListener('pointerdown',e=>{const p=e.target.closest?.('[data-plus]');if(!p||e.button!==0)return;const r=+p.dataset.plus;if(items.filter(i=>i.type==='chair'&&i.rail===r).length<Math.floor(210*Math.PI/180*radii(r)[0]/32))return;
+ e.stopImmediatePropagation();e.preventDefault();const b=p.getBoundingClientRect(),x=document.createElement('div');x.id='full';x.textContent='✕';x.style.left=b.right+'px';x.style.top=b.top-14+'px';document.body.append(x);
+ p.animate([{translate:'0'},{translate:'-5px'},{translate:'5px'},{translate:'-5px'},{translate:'0'}],400);p.style.stroke='#dc2626';setTimeout(()=>{x.remove();p.style.stroke=''},800);toast('That row is full')},true);
+// no drag starts while checking a row or crossing out
+addEventListener('pointerdown',e=>{if(window.crewOn&&svg.contains(e.target)&&(e.target.dataset.rail!==undefined||(window.xing&&e.target.closest('[data-id]'))))e.stopImmediatePropagation(),e.preventDefault(),window.dispatchEvent(new CustomEvent('crewtap',{detail:e}))},true);
+// send and open crew file live only in party mode
+document.querySelectorAll('.menu button').forEach(b=>{if(/send to stage crew|open crew file/i.test(b.textContent))b.remove()});
+// undo: one step per finished action, all the way back to when the layout was opened
+const hist={};let dead=false,down=false,piece=false,timer;
+const snap=()=>{const d=JSON.parse(JSON.stringify(state()));for(const k of ['pieces','pi','crew'])delete d.ex[k];return d},sig=d=>JSON.stringify(d,(k,v)=>['auto','base','home','pri'].includes(k)?undefined:typeof v==='number'?Math.round(v):v);
+const H=()=>hist[ex.pi||0]||(hist[ex.pi||0]={list:[snap()],at:0});
+function record(){if(down||drag||window.crewOn)return later();const h=H(),d=snap();if(sig(d)===sig(h.list[h.at]))return;h.list.length=h.at+1;h.list.push(d);if(h.list.length>500)h.list.shift();h.at=h.list.length-1}
+const later=(ms=120)=>{clearTimeout(timer);if(!window.crewOn)timer=setTimeout(record,ms)};
+function go(n){clearTimeout(timer);record();const h=H(),to=h.at+n;if(window.crewOn)return;if(to<0||to>=h.list.length)return toast(n<0?'Nothing to undo':'Nothing to redo');h.at=to;const d=JSON.parse(JSON.stringify(h.list[to])),keepers={pieces:ex.pieces,pi:ex.pi,crew:ex.crew};
+ for(const k in ex)delete ex[k];Object.assign(ex,d.ex,keepers);items=d.items;spread=d.spread;N=spread.length;$('title').value=d.title;for(const k in good)delete good[k];sel=selRail=selSec=null;msel.clear();msec.clear();rails();render();panel()}
+addEventListener('pointerdown',()=>{if(!timer)H();record0();down=true},true);
+const record0=()=>{if(!down&&!drag&&!window.crewOn){clearTimeout(timer);H()}};
+for(const ev of ['pointerup','pointercancel'])addEventListener(ev,()=>{down=false;later()},true);
+for(const ev of ['keyup','change','drop','click'])addEventListener(ev,()=>later(ev==='keyup'?350:150),true);
+const undoB=$('undo'),redoB=[...document.querySelectorAll('header button')].find(b=>b.textContent.trim()==='↷');
+addEventListener('click',e=>{const b=e.target.closest?.('button'),n=b&&b===undoB?-1:b&&b===redoB?1:0;if(n){e.stopImmediatePropagation();e.preventDefault();go(n)}},true);
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(!(e.ctrlKey||e.metaKey)||!(k==='z'||k==='y')||/INPUT|TEXTAREA/.test(e.target.tagName)||document.querySelector('dialog[open]'))return;e.preventDefault();e.stopImmediatePropagation();go(k==='y'||e.shiftKey?1:-1)},true);
+setInterval(()=>{for(const b of [undoB,redoB])if(b)b.disabled=false},500);
+// a newly opened layout starts a fresh history; switching pieces keeps each one's
+const op=openPiece;openPiece=function(...a){record();piece=true;try{return op.apply(this,a)}finally{piece=false;later()}};
+const fresh=()=>{if(piece)return;clearTimeout(timer);for(const k in hist)delete hist[k];setTimeout(()=>{for(const k in hist)delete hist[k];H()},0)};
+const l0=load;load=function(...a){const r=l0.apply(this,a);fresh();return r};const s0=start;start=function(...a){const r=s0.apply(this,a);fresh();return r};
+H();
+})();
+</script>
+<script>
+// X turns cross-out mode on and off while in stage crew
+ACTS.xout=['Cross out a player (stage crew)','X','__xout',0];
+addEventListener('keydown',e=>{if(!window.crewOn||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||document.querySelector('dialog[open]'))return;
+ const own=(prefs.keys.xout||[]).includes(combo(e)),x=e.key.toLowerCase()==='x'&&!e.ctrlKey&&!e.metaKey&&!e.altKey;if(own||x){e.preventDefault();e.stopImmediatePropagation();$('xm').click()}},true);
+$('xm').title='Shortcut: X';
 </script>
 </body></html>
